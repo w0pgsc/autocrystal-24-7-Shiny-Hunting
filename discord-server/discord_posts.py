@@ -55,38 +55,34 @@ def release(tag, ping):
     tag = r["tagName"]
     zipurl = next((a["url"] for a in r.get("assets", []) if a["name"].endswith(".zip")), r["url"])
     role = state["roles"]["Release Ping"]
-    notes = "\n\n".join(m["content"] for m in R2D.convert(r["body"], 0))
-    # (one card can hold 4,096 letters; longer notes go on in more cards, up to
-    # Discord's 6,000 for the whole post - past that, a link to the rest)
-    chunks, rest = [], notes
-    while rest and len(chunks) < 3:
-        cut = len(rest) if len(rest) <= 4000 else rest.rfind("\n", 0, 4000)
-        chunks.append(rest[:cut].strip()); rest = rest[cut:].strip()
-    if rest or sum(map(len, chunks)) > 5400:
-        chunks = [notes[:5000].rsplit("\n", 1)[0] + "\n\n…the rest on the [release page](<%s>)." % r["url"]]
-        if len(chunks[0]) > 4096: chunks = [chunks[0][:3900].rsplit("\n", 1)[0] + "\n\n…the rest on the [release page](<%s>)." % r["url"]]
+    # The notes as plain messages, not cards: a card is never wider than about
+    # 520 px, a message takes the chat's whole width. Headings, bold and bullets render
+    # the same. Each message up to 2,000 letters (readme_to_discord splits them).
+    msgs = [m["content"] for m in R2D.convert(r["body"], 0) if m["content"].strip()]
     GREEN = 0x8BC34A
-    embeds = [{"color": GREEN, "title": "autocrystal %s" % tag, "url": r["url"], "image": {"url": "attachment://release_teddy.gif"}}]
-    for i, ch in enumerate(chunks):
-        e = {"color": GREEN, "description": ch, "image": {"url": "attachment://spacer_400.png"}}
-        if i == len(chunks) - 1:
-            e["footer"] = {"text": "autocrystal · Windows · Gold, Silver & Crystal"}
-            if r.get("publishedAt"): e["timestamp"] = r["publishedAt"]
-        embeds.append(e)
-    body = {"content": "<@&%s>" % role, "embeds": embeds,
-            "components": [{"type": 1, "components": [
-                {"type": 2, "style": 5, "label": "Download " + tag, "url": zipurl},
-                {"type": 2, "style": 5, "label": "Release page", "url": r["url"]}]}]}
-    if ping: body["allowed_mentions"] = {"roles": [role]}
-    files = [("release_teddy.gif", open(os.path.join(HERE, "art", "release_teddy_400.gif"), "rb").read()),
-             ("spacer_400.png", open(os.path.join(HERE, "art", "spacer_400.png"), "rb").read())]
-    try:
-        post("releases", body, files, components=True)
-    except Fail as e:
-        say(" (buttons refused: %s - the links go in the text)" % str(e)[:120])
-        body.pop("components")
-        body["content"] += " [Download %s](<%s>) · [Release page](<%s>)" % (tag, zipurl, r["url"])
-        post("releases", body, files)
+    head = {"content": "<@&%s>" % role,
+            "embeds": [{"color": GREEN, "title": "autocrystal %s" % tag, "url": r["url"], "image": {"url": "attachment://release_teddy.gif"},
+                        "footer": {"text": "autocrystal · Windows · Gold, Silver & Crystal"}}]}
+    if r.get("publishedAt"): head["embeds"][0]["timestamp"] = r["publishedAt"]
+    if ping: head["allowed_mentions"] = {"roles": [role]}
+    post("releases", head, [("release_teddy.gif", open(os.path.join(HERE, "art", "release_teddy_400.gif"), "rb").read())])
+    buttons = [{"type": 1, "components": [
+        {"type": 2, "style": 5, "label": "Download " + tag, "url": zipurl},
+        {"type": 2, "style": 5, "label": "Release page", "url": r["url"]}]}]
+    SUPPRESS_EMBEDS = 4      # (no link previews under the notes)
+    for i, text in enumerate(msgs):
+        body = {"content": text, "flags": SUPPRESS_EMBEDS}
+        if i < len(msgs) - 1:
+            post("releases", body); continue
+        try:
+            post("releases", dict(body, components=buttons), components=True)
+        except Fail as e:
+            say(" (buttons refused: %s - the links go in the text)" % str(e)[:120])
+            body["content"] += "\n\n**[Download %s](<%s>) · [Release page](<%s>)**" % (tag, zipurl, r["url"])
+            if len(body["content"]) > 2000:
+                post("releases", {"content": text, "flags": SUPPRESS_EMBEDS})
+                body = {"content": "**[Download %s](<%s>) · [Release page](<%s>)**" % (tag, zipurl, r["url"]), "flags": SUPPRESS_EMBEDS}
+            post("releases", body)
 
 
 def daily_test(icon="teddy"):
