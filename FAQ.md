@@ -71,6 +71,8 @@ No. Every wild shiny is a real 1 in 8,192 encounter, met by walking, fishing or 
 
 It's gone, like it would be for you. The hunt for that Pokémon starts again. The bot does a lot to stop that happening: it puts the shiny to sleep first, never risks a critical hit that could knock it out, and keeps throwing balls; see [How likely is the catch?](#how-likely-is-the-catch)
 
+Some Pokémon run away on their own: Teddiursa and Phanpy half the time, every turn they're awake; Unown 1 time in 10. Where those are hunted, a **Gastly** leads and uses **Mean Look** first, so they can't run at all; see [the trapper](HOW-IT-WORKS.md#the-trapper-gastly-for-the-ones-that-run-away).
+
 ## The odds
 
 ### What are DVs?
@@ -186,7 +188,7 @@ From simulating the bot's own planner 100 times with the game's real encounter t
 
 - **The wild Pokémon of all eight Johto gyms: about 7.3 years.** The luckiest tenth of runs are done in 5.7 years, the unluckiest take over 9.
 - **With the Bug-Catching Contest: about 29 years**, because Scyther and Pinsir alone take about 22.5 (below), and as the rules stand the Whitney section waits for them.
-- **The one-time Pokémon** add about 2 months of soft resets.
+- **The one-time Pokémon** add about 3 months of soft resets, most of it for Raikou and Entei.
 
 Each section's numbers, and every assumption, are in [the README](README.md#the-sections-and-how-long-they-take).
 
@@ -226,7 +228,9 @@ Without breeding some forms can't be finished: there's only one Eevee (from Bill
 
 Some Pokémon appear once per game: Sudowoodo, the red Gyarados, the three Rocket HQ Electrodes, Raikou, Entei, Suicune, Lugia, Ho-Oh, and gifts like Eevee or Shuckle. Lapras comes back only on Fridays. With no resets they'd be shiny 1 time in 8,192, so for these the bot does what players do with their starter: it **soft-resets** until the shiny shows up.
 
-At normal speed that's about 8,192 resets of ~50 seconds each, around **5 days per Pokémon** on average. The red Gyarados is always shiny, so it's free.
+At normal speed that's about 8,192 resets of 15-25 seconds each, around **2 days per Pokémon** on average. The red Gyarados is always shiny, so it's free.
+
+**Raikou and Entei are the exception.** Their DVs are rolled the first time you meet them and then kept, and after every reset they're somewhere new: Continue drops each on a random route, and they move every time you change maps. Each attempt means finding them again, about 5 minutes per beast, so the pair takes **about 2 months** rather than 4 days. (Suicune doesn't roam in Crystal: it waits at Tin Tower like any one-time Pokémon.) See [One-time Pokémon](README.md#one-time-pokémon).
 
 **Frame search** is the clever version from the [autocrystal user bot](https://github.com/w0pgsc/autocrystal-Shiny-Hunting-Toolkit). The game's random numbers change every frame, so pressing A on frame 1,000 or frame 1,001 rolls different DVs. Resetting with random delays keeps landing on the same few hundred results. Frame search instead tries every frame once, in order: save, press A, read the DVs as soon as they're rolled, load, next frame. It skips frames it can tell will roll the same DVs as the frame before. Nothing in the game is changed: every result is one the game would really give on that frame, the same idea speedrunners use for RNG manipulation. While it searches, the emulator runs as fast as it can, muted, and it finds about 4.4 new DV combinations a second, so a shiny takes about **30 minutes** instead of days.
 
@@ -258,6 +262,10 @@ Every fight that isn't a catch or training costs time, and a fainted or poisoned
 - **nothing of ours can hurt it** (a Gastly against Normal moves);
 - ours is at **25% HP or less**, or out of PP.
 
+### Does the bot catch every shiny?
+
+Only the ones the living dex still needs, in this section or a later one. A shiny of a species whose copies are all caught is counted (the overlay's table shows it as "3/2"), logged and posted, and then the bot runs: an extra would only fill a box.
+
 <a name="why-does-it-keep-fighting-youngster-joey"></a>
 ### Why does it keep fighting Youngster Joey?
 
@@ -285,7 +293,8 @@ Sleep is the only status that helps the catch: +10 out of 256, while paralysis a
   | Chance it takes 3 or more tries | **6%** | 16% |
 
 - **It outspeeds everything:** a Lv 15 Butterfree has a Speed of about 28. The fastest target before Falkner, a Lv 6 Gastly with the best possible Speed, has 16. So Butterfree always moves first, and the shiny is asleep before it can act. On average it loses about 1% of its HP per catch; a Poliwag catcher would lose 4%.
-- **Why Butterfree doesn't weaken too:** a Lv 2 target has so little HP that almost any critical hit knocks it out, even Butterfree's Confusion. So it's trained to Lv 15 and no further.
+- **Why Butterfree doesn't weaken too:** a Lv 2 target has so little HP that almost any critical hit knocks it out, even Butterfree's Confusion. So weakening is the Zubat's job, and Butterfree is only *trained* to Lv 15, the first level where it outspeeds everything.
+- **Why it ends up far above Lv 15 anyway:** Butterfree leads the party, so it fights the wild Pokémon met on the walks between hunting spots, errands and story steps, unless the bot runs (see [why it runs](#why-does-it-run-from-some-wild-pokémon)). That's 100-200 knock-outs a day, mostly Lv 4 Rattata, each one a single hit and about as quick as running. On the stream that took it from Lv 15 to **Lv 39 in two weeks**. That's fine: the catcher only has to move first and land Sleep Powder, and every level makes it faster and tougher. The only thing it loses is safe weakening, which was never its job.
 
 **The weakener: Zubat, for Leech Life**
 
@@ -311,9 +320,10 @@ The weakener never fights Joey or other trainers: the EXP would push it past its
 
 **Regular for now, shiny as soon as possible**
 
-These two are the only jobs a regular (non-shiny) Pokémon may do. The bot needs them from the first hour, long before any shiny turns up. The bot replaces them by itself:
+These two, and the trapper (a Gastly, for the shinies that can run away), are the only jobs a regular (non-shiny) Pokémon may do. The bot needs them from the first hours, long before any shiny turns up. The bot replaces them by itself:
 - **A shiny Caterpie, Metapod or Butterfree** is trained to Lv 15 and becomes the catcher.
 - **A shiny Zubat** is trained to its own best level and becomes the weakener.
+- **A shiny Gastly** is trained to Mean Look (Lv 13, or faster if needed) and becomes the trapper.
 
 The regular one goes into the PC at the next Pokémon Center. In later sections the targets are stronger, so the bot works the levels out again from that section's Pokémon.
 
