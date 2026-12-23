@@ -1771,6 +1771,43 @@ function M.encounters_here()
     return grass and by_species(grass, tod * 7 + 1, GRASS_ODDS) or {}, "walk"
 end
 
+-- The species that are never more than `limit` % in the walking (every
+-- time of day) and surfing tables of an area - the overlay's rare timer
+-- only shows these.
+-- area: {keys = {"group:number", ...}, surf = the section surfs}, nil = the
+-- whole game. A list of species ids, worked out once per ROM and area; nil
+-- until the tables are read.
+local rareOnly
+function M.rare_species(limit, area)
+    limit = limit or 5
+    if game.wild == nil then return nil end
+    local sig = limit .. "|" .. (area and (table.concat(area.keys or {}, ",") .. "|" .. tostring(area.surf)) or "all")
+    if rareOnly and rareOnly.wild == game.wild and rareOnly.sig == sig then return rareOnly.list end
+    local most = {}
+    local function scan(rows)
+        for _, r in ipairs(rows) do
+            if r.odds > (most[r.species] or 0) then most[r.species] = r.odds end
+        end
+    end
+    local only
+    if area then only = {}; for _, k in ipairs(area.keys or {}) do only[k] = true end end
+    for key, grass in pairs(game.wild.grass) do
+        if not only or only[key] then
+            for tod = 0, 2 do scan(by_species(grass, tod * 7 + 1, GRASS_ODDS)) end
+        end
+    end
+    if not area or area.surf then
+        for key, water in pairs(game.wild.water) do
+            if not only or only[key] then scan(by_species(water, 1, WATER_ODDS)) end
+        end
+    end
+    local list = {}
+    for s, p in pairs(most) do if p <= limit then list[#list + 1] = s end end
+    table.sort(list)
+    rareOnly = {wild = game.wild, sig = sig, list = list}
+    return list
+end
+
 -- All of this map's tables at once, for the overlay's "what lives here":
 -- {[0] = morning, [1] = day, [2] = night, water = ..., now = 0-2}, each
 -- rows of {species, odds, low, high}; nil while the game isn't read yet.

@@ -32,7 +32,18 @@ local MENU_Y = 0xCFA9
 -- the item a submenu is open for (constants/charmap.asm).
 M.CURSOR, M.CURSOR_HOLLOW = 0xED, 0xEC
 
-local function tile(x, y) return State.read8(TILEMAP + y * 20 + x) end
+local frame, tiles, base, cursor, text
+local function snapshot()
+    local now = emu and emu.framecount and emu.framecount()
+    if now and now == frame then return end
+    frame, cursor, text, tiles = now, nil, nil, nil
+    if State.read_array then tiles, base = State.read_array(TILEMAP, 360) end
+    if not tiles then
+        tiles, base = {}, 1
+        for i = 1, 360 do tiles[i] = State.read8(TILEMAP + i - 1) end
+    end
+end
+local function tile(x, y) return tiles[base + y * 20 + x] end
 -- The word right of column x on row y (up to two spaces or the edge).
 local function word_at(x, y)
     local t = {}
@@ -44,9 +55,15 @@ end
 -- The ▶ on screen: {x, y, word} - word: the option it points at - or nil.
 function M.cursor()
     if not State then return nil end
+    snapshot()
+    if cursor ~= nil then return cursor or nil end
+    cursor = false
     for y = 0, 17 do
         for x = 0, 19 do
-            if tile(x, y) == M.CURSOR then return {x = x, y = y, word = word_at(x + 1, y)} end
+            if tile(x, y) == M.CURSOR then
+                cursor = {x = x, y = y, word = word_at(x + 1, y)}
+                return cursor
+            end
         end
     end
     return nil
@@ -93,6 +110,7 @@ function M.choose(word, press, tries)
 end
 
 function M.setup(state, mem, map)
+    frame, tiles, menuFrame = nil, nil, nil
     State = state
     charmap = map or {}
     if mem then
@@ -107,12 +125,13 @@ function M.menu_waiting()
     return d >= 0 and d <= 2
 end
 
-local function ch(x, y) return charmap[State.read8(TILEMAP + y * 20 + x)] end
+local function ch(x, y) return charmap[tile(x, y)] end
 
 -- A YES/NO box: "YES" with "NO" two rows below, same column. Returns its
 -- column and row, or nil.
 function M.yes_no()
     if not State then return nil end
+    snapshot()
     for y = 0, 15 do
         for x = 0, 17 do
             if ch(x, y) == "Y" and ch(x + 1, y) == "E" and ch(x + 2, y) == "S"
@@ -159,14 +178,17 @@ end
 
 -- The screen's text (all 18 rows), rows joined with " / ".
 function M.text()
+    snapshot()
+    if text then return text end
     local rows = {}
     for y = 0, 17 do
         local t = {}
-        for x = 0, 19 do t[#t + 1] = charmap[State.read8(TILEMAP + y * 20 + x)] or " " end
+        for x = 0, 19 do t[#t + 1] = charmap[tile(x, y)] or " " end
         local line = table.concat(t):gsub("%s+$", "")
         if line:match("%S") then rows[#rows + 1] = line:gsub("^%s+", "") end
     end
-    return table.concat(rows, " / ")
+    text = table.concat(rows, " / ")
+    return text
 end
 
 -- Counts frames a condition has held, for the watchdogs: w = M.watch();

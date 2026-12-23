@@ -29,13 +29,21 @@ local M = {}
 
 M.PORT = 5020
 M.CHANNEL = "shiny"
+M.CHANNEL_DV = "perfect" -- #perfect-dvs, webhook play_discord_perfect
 M.http = nil            -- (tests: a stand-in for comm.httpPost)
 
 M.GOLD, M.GREEN, M.RED = 0xF1C40F, 0x3BA55D, 0xED4245
--- data/sprites/spacer_360.png: see-through, 360 x 1 (tools/scale_sprites.ps1
+-- data/sprites/spacer_280.png: see-through, 280 x 1 (tools/scale_sprites.ps1
 -- makes it) - card 2's picture, so it's as wide as the sprite's card. If
--- it's missing the relay sends the message without it.
-M.SPACER = "spacer_360.png"
+-- it's missing the relay sends the message without it. (280, not 360, since
+-- 2026-11-13: the box shrank to fit phones and the cards shrank with it.)
+M.SPACER = "spacer_280.png"
+-- Card 2's footer and its time (Discord writes "Today at 3:25 PM", "Yesterday
+-- at 11:59 PM", a date) share one line - wider than the 280px spacer and the
+-- card stretches past the sprite's card.
+-- ~5.3px a letter: up to 24 letters + " • " + the longest time (21) = ~255px.
+M.FOOTER = "24/7 Shiny Hunting"
+M.FOOTER_MAX = 24
 
 local ESC = "\27"
 -- Discord's ansi colours (```ansi code blocks): on PC; phones show them grey.
@@ -103,7 +111,7 @@ function M.balls_text(balls)
 end
 
 -- The result line (card 2's title) and the stripe colour.
--- r: {outcome = "pending" | "caught" | "fainted" | "fled" | "lost" | "noballs"
+-- r: {outcome = "pending" | "caught" | "received" | "fainted" | "fled" | "lost" | "noballs"
 --     | "stopped" | "stuck" | "ran" | "notneeded", balls = {[id] = n}}
 function M.result_line(info)
     local r = info.result or {outcome = "pending"}
@@ -111,15 +119,17 @@ function M.result_line(info)
     local o = r.outcome
     if o == "pending" then return "⏳ Catching it...", M.GOLD end
     if o == "caught" then return "✅ Caught with " .. (balls or "a ball"), M.GREEN end
+    -- (a gift or a prize soft-reset for: no catch - data/soft_reset.lua, 2026-12-16)
+    if o == "received" then return "✅ Received - kept", M.GREEN end
     local line
     if o == "fainted" then line = balls and ("Fainted after " .. balls) or "Fainted - not caught"
     elseif o == "fled" then line = balls and ("Fled after " .. balls) or "Got away - not caught"
     elseif o == "lost" then line = "Not caught - lost the battle" .. (balls and (" after " .. balls) or "")
-    elseif o == "noballs" then line = "Out of balls" .. (balls and (" after " .. balls) or "") .. " - the bot stopped, it's yours"
+    elseif o == "noballs" then line = "Out of balls" .. (balls and (" after " .. balls) or "") .. " - ran from it"
     elseif o == "stopped" then line = "Not caught - catching is off, the bot stopped"
     elseif o == "stuck" then line = "The battle got stuck - check the game"
-    elseif o == "notneeded" then line = string.format("Not caught - %s isn't needed anymore", info.name or "it")
-    else line = "Not caught - shinies only" end   -- (fits one line of the box)
+    elseif o == "notneeded" then line = "Not needed - not caught"   -- (every one needed is caught: counted, run from)
+    else line = "Not caught: shinies only" end   -- (24 letters: one line of the 28-letter box)
     return "❌ " .. line, M.RED
 end
 
@@ -130,26 +140,31 @@ local function width(s)
 end
 -- The box: 41 letters wide (BOX inside + its two sides) - what fills a 360px
 -- card on Discord.
--- Then 37 (2026-11-13): the player's next screenshot measured ~8.4px a letter,
--- and 41 wrapped EVERY row (the right edge on a line of its own - "the card
--- is still giga long"). 37 x 8.4 + 24 = 335px leaves ~3 letters to spare.
-local BOX = 35
+-- Then 37 (2026-11-13): a screenshot measured ~8.4px a letter,
+-- and 41 wrapped EVERY row (the right edge on a line of its own). 37 x 8.4 + 24 = 335px leaves ~3 letters to spare.
+-- Then 28 (2026-11-13): Discord sends phones the same message, and a phone's
+-- card fits only about 31 letters - every 37-letter row wrapped there. 28 fits a phone; on PC the cards are 280px now
+-- (28 x 8.4 + 24 = 259px).
+local BOX = 26
 -- One box of sections, {{title, lines}, ...}: each section's heading drawn
 -- into the line above it, in the box's own font:
 --   ┌─ INFO ───────┐   ...   ├─ DVS ───────┤   ...   └─────────────┘
-local function rule(left, title, right)
-    if not title then return c("grey", left .. string.rep("─", BOX) .. right) end
-    return c("grey", left .. "─ ") .. c("white", title) .. c("grey", " " .. string.rep("─", BOX - width(title) - 3) .. right)
+local function rule(left, title, right, span)
+    if not title then return c("grey", left .. string.rep("─", span) .. right) end
+    return c("grey", left .. "─ ") .. c("white", title) .. c("grey", " " .. string.rep("─", span - width(title) - 3) .. right)
 end
 local function boxed(sections)
-    local out = {}
-    local function row(l) out[#out + 1] = c("grey", "│") .. " " .. l .. string.rep(" ", math.max(0, BOX - 1 - width(l))) .. c("grey", "│") end
+    local out, span = {}, BOX
+    for _, sec in ipairs(sections) do
+        for _, line in ipairs(sec[2]) do span = math.max(span, width(line) + 2) end
+    end
+    local function row(l) out[#out + 1] = c("grey", "│") .. " " .. l .. string.rep(" ", math.max(0, span - 1 - width(l))) .. c("grey", "│") end
     for i, sec in ipairs(sections) do
         if i > 1 then row("") end
-        out[#out + 1] = rule(i == 1 and "┌" or "├", sec[1], i == 1 and "┐" or "┤")
+        out[#out + 1] = rule(i == 1 and "┌" or "├", sec[1], i == 1 and "┐" or "┤", span)
         for _, l in ipairs(sec[2]) do row(l) end
     end
-    out[#out + 1] = rule("└", nil, "┘")
+    out[#out + 1] = rule("└", nil, "┘", span)
     return "```ansi\n" .. table.concat(out, "\n") .. "\n```"
 end
 
@@ -157,7 +172,7 @@ local TIME_WORD = {MORN = "MORNING", DAY = "DAY", NITE = "NIGHT"}
 
 -- The three sections' lines: INFO, DVS, STATS (M.panel puts them in one box).
 -- INFO, in this order: place · time · level, TOTAL
--- <SPECIES> MET, Hidden Power at the bottom (the odds row was cut 11-13).
+-- <SPECIES> <count met>, Hidden Power at the bottom (the odds row was cut 11-13).
 function M.info_lines(info)
     local lines = {}
     local place = (info.place or "?"):upper()
@@ -168,7 +183,14 @@ function M.info_lines(info)
     if width(place) + 3 + width(rest) <= BOX - 2 then
         lines[#lines + 1] = c("white", place) .. (rest ~= "" and (" · " .. rest) or "")
     else
-        lines[#lines + 1] = c("white", place:sub(1, BOX - 3))
+        -- (a place too long for the 28-letter box goes over two lines at a
+        -- space: RUINS OF ALPH / INNER CHAMBER)
+        local cur = ""
+        for word in place:gmatch("%S+") do
+            if cur ~= "" and width(cur) + 1 + width(word) > BOX - 2 then lines[#lines + 1] = c("white", cur); cur = word
+            else cur = cur == "" and word or (cur .. " " .. word) end
+        end
+        if cur ~= "" then lines[#lines + 1] = c("white", cur:sub(1, BOX - 2)) end
         if rest ~= "" then lines[#lines + 1] = rest end
     end
     local name = (info.name or "?"):upper()
@@ -176,7 +198,7 @@ function M.info_lines(info)
     if info.kind == "perfect" then count = (info.speciesPerfect or 1) .. " PERFECT"
     elseif info.kind == "zero" then count = (info.speciesZero or 1) .. " AT 0/0/0/0"
     else count = (info.speciesShinies or 1) .. " SHINY" end
-    local met = "TOTAL " .. name .. " MET " .. M.commas(info.met or 0)
+    local met = name .. " " .. M.commas(info.met or 0)
     if width(met) + 3 + width(count) <= BOX - 2 then
         lines[#lines + 1] = met .. " · " .. c("yellow", count)
     else
@@ -185,7 +207,17 @@ function M.info_lines(info)
         lines[#lines + 1] = c("yellow", count)
     end
     local t, p = M.hidden_power(info.atk, info.def, info.spe, info.spc)
-    lines[#lines + 1] = "HIDDEN POWER  " .. c(HP_COLOUR[t] or "white", t .. " " .. p)
+    -- (one space, not two, for the long types: HIDDEN POWER ELECTRIC 70 is
+    -- the box's whole 24 letters)
+    local gap = width("HIDDEN POWER  " .. t .. " " .. p) <= BOX - 2 and "  " or " "
+    lines[#lines + 1] = "HIDDEN POWER" .. gap .. c(HP_COLOUR[t] or "white", t .. " " .. p)
+    if info.nickname and info.nickname ~= "" then
+        local function fit(s)
+            return width(s) <= BOX - 2 and s or s:sub(1, utf8.offset(s, BOX - 2) - 1) .. "…"
+        end
+        lines[#lines + 1] = fit("NICK: " .. info.nickname)
+        if info.namer and info.namer ~= "" then lines[#lines + 1] = fit("BY " .. info.namer) end
+    end
     return lines
 end
 
@@ -196,9 +228,7 @@ function M.dvs_lines(info)
     for _, row in ipairs(rows) do
         local v = row[2]
         lines[#lines + 1] = string.format("%s %s%s %2d", row[1], v > 0 and c(col, string.rep("▇", v)) or "",
-            -- (the empty part ▇ too, grey: ░ is a different width from ▇ in
-            -- some fonts and the numbers went out of line)
-            v < 15 and c("grey", string.rep("▇", 15 - v)) or "", v)
+            v < 15 and c("grey", string.rep("─", 15 - v)) or "", v)
     end
     return lines
 end
@@ -210,7 +240,7 @@ local function lr(label, value, col)
 end
 function M.stats_lines(info)
     return {
-        lr("TOTAL ENCOUNTERS", M.commas(info.totalEncounters or 0)),
+        lr("ENCOUNTERS", M.commas(info.totalEncounters or 0)),
         lr("TOTAL SHINIES", M.commas(info.totalShinies or 0)),
         lr("UNIQUE SHINIES", M.commas(info.uniqueShinies or 0)),
         lr("SINCE LAST SHINY", M.commas(info.since or 0), info.kind == "shiny" and "yellow" or nil),
@@ -283,6 +313,13 @@ end
 -- uniqueShinies (species with one or more), since (a shiny: the encounters
 -- it took; else the count since the last shiny now), result, mention
 -- ("<@id>"), footer, timestamp (ISO; default now).
+-- The footer text, cut to M.FOOTER_MAX letters (see M.FOOTER).
+function M.footer(text)
+    text = text or M.FOOTER
+    if utf8.len(text) > M.FOOTER_MAX then text = text:sub(1, utf8.offset(text, M.FOOTER_MAX + 1) - 1) end
+    return text
+end
+
 function M.build(info)
     local line, colour = M.result_line(info)
     local text = M.panel(info)
@@ -291,7 +328,7 @@ function M.build(info)
         colour, str(M.head_line(info)), str("attachment://" .. M.sprite_name(info)))
     -- (no title: the result is the box's first line now)
     local card2 = string.format('{"color":%d,"description":%s,"image":{"url":%s},"footer":{"text":%s},"timestamp":%s}',
-        colour, str(text), str("attachment://" .. M.SPACER), str(info.footer or "autocrystal · 24/7 Shiny Hunting"), str(stamp))
+        colour, str(text), str("attachment://" .. M.SPACER), str(M.footer(info.footer)), str(stamp))
     local parts = {}
     if info.mention and info.mention ~= "" then parts[#parts + 1] = '"content":' .. str(info.mention) end
     parts[#parts + 1] = '"embeds":[' .. card1 .. "," .. card2 .. "]"
@@ -309,10 +346,14 @@ end
 
 -- Sends (action "send") or edits ("edit") the message with this key.
 -- Returns the relay's answer ("sent", "edited", "off: ...", "failed") or nil.
-function M.send(action, key, info)
+-- channel: the relay's channel name.
+function M.send(action, key, info, channel)
+    channel = channel or M.CHANNEL
+    local Spool = package.loaded["data.discord_spool"]
+    if Spool and Spool.DIR and not M.http then return Spool.put(action, channel, key, M.build(info)) end
     local post = M.http or (comm and comm.httpPost)
     if not post then return nil end
-    local url = string.format("http://127.0.0.1:%d/%s?ch=%s&key=%s", M.PORT, action, M.CHANNEL, key)
+    local url = string.format("http://127.0.0.1:%d/%s?ch=%s&key=%s", M.PORT, action, channel, key)
     local ok, reply = pcall(post, url, M.build(info))
     return ok and reply or nil
 end

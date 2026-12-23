@@ -15,6 +15,9 @@
 -- (or its best DVs) means nothing to a viewer.
 
 local Overlay = require("data.overlay")
+-- (the rare timer's clock: hunting time where each species lives since it was last met)
+local okRC, RareClock = pcall(require, "data.rare_clock")
+if not okRC then RareClock = nil end
 
 local M = {}
 
@@ -23,7 +26,7 @@ M.hud = nil
 
 local script_dir = debug.getinfo(1, "S").source:sub(2):match("(.*[/\\])") or "./"
 -- Recent shinies WITH their DVs (shiny_history.txt keeps only when/which):
--- one per line, newest first: time|species|atk|def|spe|spc|item
+-- one per line, newest first: time|species|atk|def|spe|spc|item|nickname|namer
 -- (OVERLAY_SHINIES_FILE: tests point it elsewhere - the real list must never get their pretend shinies)
 local SHINIES_FILE = OVERLAY_SHINIES_FILE or (script_dir .. "overlay_shinies.txt")
 local KEEP_SHINIES = 10
@@ -51,21 +54,38 @@ local function load_shinies()
     for line in f:lines() do
         local t, s, a, d, sp, sc, item = line:match("^(%d+)|(%d+)|(%d+)|(%d+)|(%d+)|(%d+)|(.*)$")
         if t then
+            local missed = item:match("|missed$")
+            if missed then item = item:sub(1, -8) end
+            local held, nickname, namer = item:match("^([^|]*)|([^|]*)|(.*)$")
+            item = held or item
             shinies[#shinies + 1] = {time = tonumber(t), species = tonumber(s), atk = tonumber(a), def = tonumber(d),
-                spe = tonumber(sp), spc = tonumber(sc), item = item ~= "" and item or nil}
+                spe = tonumber(sp), spc = tonumber(sc), item = item ~= "" and item or nil,
+                nickname = nickname or "", namer = namer or "", caught = not missed}
         end
     end
     f:close()
+end
+
+function M.shiny_entries()
+    if not shinies then load_shinies() end
+    return shinies
 end
 
 local function save_shinies()
     local f = io.open(SHINIES_FILE, "w")
     if not f then return end
     for _, m in ipairs(shinies) do
-        f:write(string.format("%d|%d|%d|%d|%d|%d|%s\n", m.time, m.species, m.atk, m.def, m.spe, m.spc,
-            (m.item or ""):gsub("[|\n]", " ")))
+        f:write(string.format("%d|%d|%d|%d|%d|%d|%s|%s|%s\n", m.time, m.species, m.atk, m.def, m.spe, m.spc,
+            (m.item or ""):gsub("[|\n]", " "), m.nickname, m.namer .. (m.caught == false and "|missed" or "")))
     end
     f:close()
+end
+
+function M.mark_missed(species)
+    if shinies and shinies[1] and shinies[1].species == species then
+        shinies[1].caught = false
+        save_shinies()
+    end
 end
 
 -- The shinies shown: ours (with DVs), topped up from shiny_history.txt for
@@ -87,7 +107,7 @@ local function recent_shinies()
                 for _, m in ipairs(out) do
                     if m.species == h.species and math.abs(m.time - h.time) < 120 then known = true break end
                 end
-                if h.species and not known then out[#out + 1] = {time = h.time, species = h.species} end
+                if h.species and not known then out[#out + 1] = {time = h.time, species = h.species, nickname = "", namer = ""} end
             end
         end
     end
@@ -193,7 +213,18 @@ end
 -- the grass at this time of day or the water while surfing (Wild and the
 -- rest), the rod's table (Fishing), the tree's (Headbutt) - plus, where it
 -- changes with the clock, every time of day, so the overlay can switch.
-local function here()
+-- The one-off Pokemon (a gift, a static, a prize) a soft-reset loop is after
+-- right now: {species, resets}, set by data/soft_reset.lua while it runs -
+-- the panel lists it under the wild ones with its resets. Any other time
+-- they stay off it.
+M.hunting = nil
+local function statics_here()
+    local h = M.hunting
+    if not h or not h.species then return nil end
+    return {{species = h.species, resets = h.resets or 0}}
+end
+
+local function here_wild()
     if not LiveView then return nil end
     local mode = ActiveModuleName
     if mode == "fishing" then
@@ -217,6 +248,16 @@ local function here()
     local ok, rows, kind = pcall(LiveView.encounters_here)
     if not ok or rows == nil then return nil end
     return {kind = kind, list = rows_of(rows)}
+end
+
+local function here()
+    local h = here_wild()
+    local st = statics_here()
+    if st then
+        h = h or {kind = "walk", list = {}}
+        h.statics = st
+    end
+    return h
 end
 
 -- The phone: minutes until the game's next try at a call (CheckPhoneCall
@@ -269,6 +310,28 @@ end
 -- it does next (a planner sets these; nil hides them).
 M.goal, M.next, M.phase = nil, nil, nil
 function M.set_goal(text) M.goal = text; dirty = true end
+-- The info bar's TARGET while nothing is hunted: what the bot does instead
+-- ("EVERY SHINY CAUGHT - EVOLVING"); nil = the targets, or "ANY SHINY".
+M.stage = nil
+function M.set_stage(text)
+    if text == M.stage then return end
+    M.stage = text; dirty = true
+end
+-- The info bar's "MONEY FROM ...": the section's money source (sections.lua
+-- money = {key, label}) and what each source brought over every session
+-- (M.moneyBy {[key] = total}, the launcher keeps it; Joey's is M.joey). nil
+-- source: "MONEY FROM JOEY", as before.
+M.moneySource, M.moneyBy = nil, {}
+function M.set_money_source(src)
+    if type(src) ~= "table" or not src.key then src = nil end
+    M.moneySource = src; dirty = true
+end
+local function money_line()
+    local src = M.moneySource
+    if not src then return nil end
+    local amount = src.key == "joey" and (M.joey or 0) or (M.moneyBy[src.key] or 0)
+    return {label = src.label or string.upper(src.key), amount = amount}
+end
 function M.set_next(text) M.next = text; dirty = true end
 -- The info bar's TARGET: the species the hunt is after now (numbers); {} or
 -- nil = "ANY SHINY". Set by the playthrough's hunt (data/hunt.lua).
@@ -290,8 +353,41 @@ function M.set_done(ids)
     M.doneList = ids
     dirty = true
 end
+-- The rare timer's area: the current section's maps ("group:number" keys)
+-- and whether it surfs - a species counts as rare when it's never over 5%
+-- in their tables (LiveView.rare_species). nil: no section yet - the
+-- whole game's tables.
+M.rareArea = nil
+function M.set_rare_area(keys, surf) M.rareArea = {keys = keys or {}, surf = surf}; dirty = true end
 -- The info bar's "CURRENT PHASE UNIQUE SHINIES 2/26" (a planner sets it).
 function M.set_phase(caught, total) M.phase = {caught = caught, total = total}; dirty = true end
+-- The encounter table's counts: each species the section catches, its forms
+-- had / needed ({{species, have, need}, ...} - data/hunt.lua's needed).
+-- nil: no counts (the 1.2.0 hunting modes) - the table marks targets with ▶.
+M.neededList = nil
+function M.set_needed(list)
+    local parts = {}
+    for _, e in ipairs(list or {}) do parts[#parts + 1] = e.species .. ":" .. e.have .. "/" .. e.need end
+    local key = table.concat(parts, ",")
+    if list and key == (M.neededKey or "") and M.neededList then return end
+    M.neededKey = key
+    M.neededList = list
+    dirty = true
+end
+
+-- The SHINY DEX card: the section's every form, had / to evolve / needed
+-- (data/hunt.lua's dex). Sent only when it changes.
+M.dexList = nil
+function M.set_dex(d)
+    if type(d) ~= "table" then return end
+    local parts = {tostring(d.leader or "")}
+    for _, f in ipairs(d.forms or {}) do parts[#parts + 1] = tostring(f.species) .. ":" .. tostring(f.state) end
+    local key = table.concat(parts, ",")
+    if key == (M.dexKey or "") and M.dexList then return end
+    M.dexKey = key
+    M.dexList = d
+    dirty = true
+end
 
 -- The big news, pinned at the top of the log in a box for PIN_HOURS. One at a time: a new
 -- one takes the box unless the one there outranks it (a shiny over DVs) and
@@ -313,15 +409,28 @@ local function pin_up()
     if pinned and os.time() - pinned.time < M.PIN_HOURS * 3600 then return pinned end
     return nil
 end
-function M.pin(text, rank, species)
+function M.pin(text, rank, species, time)
     rank = rank or 1
     local now = pin_up()
     if now and now.rank > rank then return false end
-    pinned = {time = os.time(), rank = rank, species = tonumber(species), text = tostring(text):gsub("[\r\n]", " ")}
+    pinned = {time = time or os.time(), rank = rank, species = tonumber(species), text = tostring(text):gsub("[\r\n]", " ")}
     local f = io.open(PIN_FILE, "w")
     if f then f:write(string.format("%d|%d|%s|%s\n", pinned.time, pinned.rank, pinned.species or "", pinned.text)); f:close() end
     dirty = true
     return true
+end
+
+function M.note_nickname(species, nickname, namer)
+    local m = shinies and shinies[1]
+    if not m or m.species ~= species then return end
+    m.nickname, m.namer = nickname, namer or ""
+    dirty = true
+    save_shinies()
+    local pin = pin_up()
+    if pin and pin.species == species and pin.time >= m.time then
+        local by = m.namer ~= "" and " by " .. m.namer or ""
+        M.pin(pin.text .. " Named " .. nickname .. by, pin.rank, species, pin.time)
+    end
 end
 
 -- The % of a species in what the bot meets here now (the encounter table
@@ -333,6 +442,17 @@ function M.odds_here(species)
     for _, r in ipairs(h.list) do if r.species == species then sum = (sum or 0) + (r.odds or 0) end end
     return sum
 end
+-- Every species' % there, {species = %} (the facts' "next shiny is most
+-- likely" - data/shiny_facts.lua), or nil.
+function M.here_odds()
+    local h = here()
+    if not (h and h.list) then return nil end
+    local t, any = {}, false
+    for _, r in ipairs(h.list) do
+        if r.species then t[r.species] = (t[r.species] or 0) + (r.odds or 0); any = true end
+    end
+    return any and t or nil
+end
 
 local function clock()
     if not (LiveView and LiveView.game_clock) then return nil end
@@ -341,25 +461,88 @@ local function clock()
     return {day = day, hours = hours, minutes = minutes}
 end
 
+local function rom_in()
+    local ok, system = pcall(emu.getsystemid)
+    return ok and system ~= nil and system ~= "NULL"
+end
+
+-- (a part of build_state, timed when M._parts is on)
+-- (pause: set while a post is being built in its coroutine - post_now: a
+-- frame may pass between two parts)
+local pause = nil
+local function part(name, fn)
+    if pause then pause() end
+    local P = AutocrystalProfiler
+    if not (M._parts and P and P.wall) then return fn() end
+    local a = P.wall()
+    local r = fn()
+    local b = P.wall()
+    if a and b then M._parts[#M._parts + 1] = {name, b - a} end
+    return r
+end
+M._part = part
+-- The team card's party: read again every few
+-- seconds; the last good one stays while the game shows no map.
+M.PARTY_SECONDS = 5
+local partyKept, partyAt = nil, nil
+local function party_now(readable)
+    local t = os.time()
+    if readable and (not partyAt or t - partyAt >= M.PARTY_SECONDS) then
+        partyAt = t
+        local ok, list = pcall(function() return require("data.collection").party_brief() end)
+        if ok and list and #list > 0 then partyKept = list end
+    end
+    return partyKept
+end
 local function build_state()
-    local now = clock()
+    local game = rom_in()
+    -- (read again here too: the launcher looks every 30 frames, a reset
+    -- in between would keep a title-screen clock - its map group is 0)
+    local onMap = AutocrystalOnMap
+    if game and onMap ~= nil then
+        local ok, g = pcall(function() return require("data.frame_search").wram(0xDCB5) end)
+        onMap = ok and g ~= 0
+    end
+    local held = game and onMap == false and M._lastReal or nil
+    local now = held and held.clock or (game and clock() or nil)
+    local tod = held and held.tod or (game and time_of_day() or nil)
+    if game and onMap and now then M._lastReal = {clock = now, tod = tod} end
+    local h = game and here() or nil
     local s = {
         location = AutocrystalCurrentLocation,
-        time_of_day = time_of_day(),
+        time_of_day = tod,
         clock = now,
-        phone = (function() lastPhone = phone(now); return lastPhone end)(),
-        here = here(),
+        phone = (function() lastPhone = game and phone(now) or nil; return lastPhone end)(),
+        here = h,
+        -- (the rare timer: the seconds of the species here - data/rare_clock.lua)
+        rare_clock = (h and RareClock) and (function()
+            if pause then pause() end
+            local ok, rc = pcall(RareClock.for_list, h.list, RareClock.key(AutocrystalCurrentLocation, h))
+            return ok and rc or nil
+        end)() or nil,
+        -- (and which species may be shown there: never over 5% anywhere in
+        -- this section)
+        rare_only = (h and LiveView and LiveView.rare_species) and part("rare_only", function()
+            local ok, list = pcall(LiveView.rare_species, 5, M.rareArea)
+            return ok and list or nil
+        end) or nil,
         current = current,
         encounters = encounters,
         streak = streak.count >= 3 and {species = streak.species, n = streak.count} or nil,
-        recent_shinies = recent_shinies(),
-        targets = targets(),
+        recent_shinies = part("shinies", recent_shinies),
+        targets = part("targets", targets),
         pin = (function() local p = pin_up(); return p and {text = p.text, time = p.time, till = p.time + M.PIN_HOURS * 3600, rank = p.rank, species = p.species} or nil end)(),
         goal = M.goal,
         next = M.next,
         phase = M.phase,
+        stage = M.stage,
+        money = part("money", money_line),
+        needed = M.neededList,
+        dex = M.dexList,
+        party = part("party", function() return party_now(game and onMap ~= false) end),
         runtime = M.runtime,      -- seconds the bot has run, all sessions (the launcher sets it)
         joey = M.joey,            -- money won from Joey's rematches, all sessions (the launcher sets it)
+        berries = M.berries,      -- fruit trees picked, all sessions (the launcher sets it)
     }
     if Stats then
         s.total = Stats.totalEncounters
@@ -379,7 +562,7 @@ local function build_state()
     end
     -- (the playthrough: the species it needs no more of)
     if M.doneList then s.caught = M.doneList end
-    pcall(M.cards, s)
+    part("cards", function() pcall(M.cards, s) end)
     return s
 end
 
@@ -389,7 +572,7 @@ end
 --   most     the most met, with their share of every encounter
 --   history  the shinies, newest first, and how many encounters each
 --            took (data/shiny_history.lua); history_stats over all kept
-M.CARD_ROWS, M.HISTORY_ROWS = 12, 20
+M.CARD_ROWS, M.HISTORY_ROWS, M.TARGET_ROWS = 12, 20, 4
 function M.cards(s)
     local st = Stats
     if st and st.speciesEncounters then
@@ -402,6 +585,7 @@ function M.cards(s)
             end
         end
         table.sort(rows, function(a, b) if a.x ~= b.x then return a.x > b.x end; return a.species < b.species end)
+        if pause then pause() end
         local luck = {}
         for i = 1, math.min(M.CARD_ROWS, #rows) do
             local r = rows[i]
@@ -411,10 +595,61 @@ function M.cards(s)
         local most = {}
         for i = 1, math.min(M.CARD_ROWS, #rows) do
             local r = rows[i]
-            most[i] = {species = r.species, met = r.met, pct = total > 0 and math.floor(r.met * 1000 / total + 0.5) / 10 or 0}
+            most[i] = {species = r.species, met = r.met, shinies = r.shinies,
+                pct = total > 0 and math.floor(r.met * 1000 / total + 0.5) / 10 or 0}
         end
         if #rows > 0 then s.luck, s.most, s.most_total = luck, most, total end
+        -- MOST MET: one list, the kind the bot is meeting now: soft resetting (M.softMode, the last
+        -- encounter's) - the soft resets only, else the wild ones (grass,
+        -- water, fishing, Headbutt). M.encounter_split: the launcher's counts
+        -- ({species = met}, total; wild then static).
+        if pause then pause() end
+        if M.encounter_split then
+            local okS, wild, wildTotal, static = pcall(function()
+                local w, wt = M.encounter_split.wild()
+                return w, wt, (M.encounter_split.static())
+            end)
+            if okS then
+                local function ranked(t, tot)
+                    local list = {}
+                    for id, met in pairs(t) do
+                        list[#list + 1] = {species = id, met = met, shinies = (st.speciesShinies and st.speciesShinies[id]) or 0,
+                            pct = tot > 0 and math.floor(met * 1000 / tot + 0.5) / 10 or 0}
+                    end
+                    table.sort(list, function(a, b) if a.met ~= b.met then return a.met > b.met end; return a.species < b.species end)
+                    for i = #list, M.CARD_ROWS + 1, -1 do list[i] = nil end
+                    return list
+                end
+                if M.softMode then
+                    local staticTotal = 0
+                    for _, n in pairs(static) do staticTotal = staticTotal + n end
+                    s.most, s.most_total = ranked(static, staticTotal), staticTotal
+                else
+                    s.most, s.most_total = ranked(wild, wildTotal), wildTotal
+                end
+            end
+        end
+        -- target_luck: the species the hunt is after now (s.targets), each
+        -- met so far and its shinies - the shinies card's "TARGETS VS THE
+        -- ODDS": the most over the odds first, at most
+        -- TARGET_ROWS. The odds: met per shiny (none yet: met so far) over
+        -- 8,192
+        if type(s.targets) == "table" and #s.targets > 0 then
+            local tl = {}
+            for _, id in ipairs(s.targets) do
+                if type(id) == "number" then
+                    local met = st.speciesEncounters[id] or 0
+                    local sh = (st.speciesShinies and st.speciesShinies[id]) or 0
+                    tl[#tl + 1] = {species = id, met = met, shinies = sh, x = met / (8192 * math.max(1, sh))}
+                end
+            end
+            table.sort(tl, function(a, b) if a.x ~= b.x then return a.x > b.x end; return a.species < b.species end)
+            for i = #tl, M.TARGET_ROWS + 1, -1 do tl[i] = nil end
+            for _, t in ipairs(tl) do t.x = nil end
+            if #tl > 0 then s.target_luck = tl end
+        end
     end
+    if pause then pause() end
     local okH, H = pcall(require, "data.shiny_history")
     if okH and type(H) == "table" then
         if not H.loaded and H.load then pcall(H.load) end
@@ -435,19 +670,84 @@ function M.cards(s)
     end
 end
 
+-- A post, sliced over frames: a coroutine builds the state, then encodes it key by key, letting
+-- a frame pass whenever it has worked M.SLICE seconds; the whole post goes
+-- out when done - a few frames later, nothing to see on the overlay. Only
+-- one at a time: a change meanwhile makes another one right after.
+-- (Without coroutines - the offline tests - in one go, as before.)
+M.SLICE = 0.003
+local job, again = nil, false
+local function post_now()
+    local t0 = os.clock()
+    local function maybe_yield()
+        if os.clock() - t0 >= M.SLICE and coroutine.isyieldable() then coroutine.yield(); t0 = os.clock() end
+    end
+    pause = maybe_yield
+    local okB, st = pcall(build_state)
+    pause = nil
+    if not okB then error(st, 0) end
+    M.last_state = st       -- (data/chat.lua's info commands answer from it)
+    maybe_yield()
+    local keys = {}
+    for k in pairs(st) do keys[#keys + 1] = k end
+    table.sort(keys)
+    local parts = {}
+    for _, k in ipairs(keys) do
+        parts[#parts + 1] = '"' .. k .. '":' .. Overlay.encode(st[k])
+        maybe_yield()
+    end
+    Overlay.post_raw('{"state":{' .. table.concat(parts, ",") .. '}}')
+end
+-- (an encounter while a post is still being built: that one is dropped - its
+-- later parts would show the new one before the battle does; `dirty` makes
+-- the next post)
+local function drop_unbuilt()
+    if job and pause then job, pause, again = nil, nil, false end
+end
+local function step()
+    if not job then return end
+    local ok, err = coroutine.resume(job)
+    if not ok then job = nil; pcall(print, "(overlay post: " .. tostring(err) .. ")"); return end
+    if coroutine.status(job) == "dead" then
+        job = nil
+        if again then again = false; dirty = true end
+    end
+end
 local function post()
     lastPost = os.time()
     dirty = false
-    Overlay.state(build_state())
+    if job then again = true; return end
+    if not (Overlay.encode and Overlay.post_raw) then Overlay.state(build_state()); return end
+    job = coroutine.create(post_now)
+    step()
 end
 
 -- From Gui.update_last_encounter: one encounter, as the panel shows it.
+M.REVEAL_FRAMES = 140
+local holdUntil = nil
+local function frame_now() return (type(emu) == "table" and emu.framecount) and emu.framecount() or nil end
 function M.note_encounter(species, atk, def, spe, spc, isShiny, itemName)
+    drop_unbuilt()
+    local f0 = frame_now()
+    holdUntil = f0 and (f0 + M.REVEAL_FRAMES) or nil
     if type(species) ~= "number" or species < 1 or species > 251 then return end
     local item = (itemName and itemName ~= "(no item)" and itemName ~= "-") and itemName or nil
 
-    streak.count = (species == streak.species) and streak.count + 1 or 1
-    streak.species = species
+    -- (what the last encounter was - MOST MET shows that kind's list)
+    M.softMode = AutocrystalSoftResetting and true or false
+    local sole = species == 201
+    if not sole then
+        local okH, h = pcall(here)
+        for _, e in ipairs(okH and h and h.list or {}) do
+            if e.species == species and (tonumber(e.odds) or 0) >= 99 then sole = true end
+        end
+    end
+    if AutocrystalSoftResetting or sole then
+        streak.count, streak.species = 0, nil
+    else
+        streak.count = (species == streak.species) and streak.count + 1 or 1
+        streak.species = species
+    end
 
     current = {species = species, atk = atk, def = def, spe = spe, spc = spc, item = item, shiny = isShiny or nil,
         streak = streak.count}
@@ -457,14 +757,23 @@ function M.note_encounter(species, atk, def, spe, spc, isShiny, itemName)
 
     if isShiny then
         if shinies == nil then load_shinies() end
-        table.insert(shinies, 1, {time = os.time(), species = species, atk = atk, def = def, spe = spe, spc = spc, item = item})
+        table.insert(shinies, 1, {time = os.time(), species = species, atk = atk, def = def, spe = spe, spc = spc, item = item, nickname = "", namer = ""})
         while #shinies > KEEP_SHINIES do table.remove(shinies) end
         save_shinies()
         M.say(string.format("A SHINY %s! DVs %d/%d/%d/%d.", name_of(species):upper(), atk or 0, def or 0, spe or 0, spc or 0), true)
     end
+    -- The rare timer's clock: the time since the last encounter to every
+    -- species living here, this one back to 0 (data/rare_clock.lua).
+    if RareClock and rom_in() then
+        pcall(function()
+            local h = here()
+            RareClock.met(species, h and h.list, RareClock.key(AutocrystalCurrentLocation, h))
+        end)
+    end
     -- Nothing said for ordinary encounters: the chat is only for what
     -- matters (a shiny, a catch, trouble); the encounter list shows the rest.
-    post()
+    -- (posted by M.tick once REVEAL_FRAMES are over - not here, at once)
+    dirty = true
 end
 
 -- A line for viewers, in the log.
@@ -473,10 +782,12 @@ function M.say(text, force)
     return Overlay.say(text, force)
 end
 
--- When there's been nothing to say for a while, the log mentions the next
--- phone call: "Expecting a call from JOEY in the next 12 minutes." (named
--- when one trainer is in the phone). Not more than every CALL_NOTE_EVERY.
-local QUIET_SECONDS, CALL_NOTE_EVERY = 600, 1200
+-- When there's been nothing to say for a while, the log now and then
+-- mentions the game's next try at a call: "JOEY might call in the next 3
+-- minutes." (named when one trainer is in the phone). A rare one - every
+-- CALL_NOTE_EVERY at most - and only a "might": the game rings at only half
+-- of its tries.
+local QUIET_SECONDS, CALL_NOTE_EVERY = 600, 3 * 3600
 local lastCallNote = 0
 local noSignalSaid = nil      -- (the no-signal place already said)
 local function maybe_call_note()
@@ -497,15 +808,21 @@ local function maybe_call_note()
     noSignalSaid = nil
     if p.mins < 1 then return end
     local mins = p.mins == 1 and "minute" or (p.mins .. " minutes")
-    local who = #p.callers == 1 and (" from " .. p.callers[1]) or ""
+    local who = #p.callers == 1 and p.callers[1] or "Someone in the phone"
     lastCallNote = now
-    M.say(string.format("Expecting a call%s in the next %s.", who, mins))
+    M.say(string.format("%s might call in the next %s.", who, mins))
 end
 
 -- Every frame from launcher.lua's main loop: posts what changed, and the
 -- clock-driven parts (game time, place, encounter table) every few seconds.
 function M.tick(running)
     if not running then return end
+    if job then step(); return end      -- (a post under way: its next slice)
+    if holdUntil then
+        local f = frame_now() or holdUntil
+        if f < holdUntil and holdUntil - f <= M.REVEAL_FRAMES then return end
+        holdUntil = nil
+    end
     if dirty or os.time() - lastPost >= TICK_SECONDS then
         post()
         maybe_call_note()

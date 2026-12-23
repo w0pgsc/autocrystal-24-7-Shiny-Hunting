@@ -1,0 +1,42 @@
+# youtube.txt - the stream's YouTube chat for the bot. Copy this file to
+# "youtube.txt" (same folder) and fill it in. A change is picked up within
+# half a minute: no restart needed. youtube.txt is never committed.
+
+# A Google Cloud API key with "YouTube Data API v3" switched on.
+api_key =
+
+# The channel whose live stream to read: its @handle (or its UC... id).
+channel =
+
+# Only for a test: an UNLISTED stream can't be found through the channel, so
+# paste its link (or its id) here. Leave empty for the real, public stream.
+video =
+
+# ---- the chat's poll for where the hunt goes next (!switchlocation, or
+# !switch; viewers then type the option's number). The options are spots the
+# bot would hunt at now anyway, and "STAY HERE".
+# yes / no
+switch_enabled = yes
+# How many votes it takes to count (1 for a test with one account).
+switch_votes = 5
+# How long the poll stays open.
+switch_minutes = 3
+# How long until the next poll after the hunt moved.
+switch_cooldown_minutes = 120
+# How long until the next poll after one that changed nothing.
+switch_retry_minutes = 30
+# How long the bot stays at chat's pick at most, before its own plan decides
+# again (it also ends when the time of day changes).
+switch_hold_minutes = 120
+
+# ---- the chat's poll for who leads the party (!switchlead, or !lead; viewers
+# then type the option's number). Only where nothing met can get away, and
+# never while the bot trains someone.
+# yes / no
+lead_enabled = yes
+# How long the poll stays open.
+lead_minutes = 2
+# How many votes it takes to count (1 for a test with one account).
+lead_min_votes = 2
+# How long until the next poll after the lead changed.
+lead_cooldown_minutes = 60

@@ -31,7 +31,7 @@ P = {name: 1 << bit for name, bit in {
     "MANAGE_NICKNAMES": 27, "MANAGE_ROLES": 28, "MANAGE_WEBHOOKS": 29, "USE_APPLICATION_COMMANDS": 31,
     "MANAGE_THREADS": 34, "CREATE_PUBLIC_THREADS": 35, "CREATE_PRIVATE_THREADS": 36, "USE_EXTERNAL_STICKERS": 37,
     "SEND_MESSAGES_IN_THREADS": 38, "MODERATE_MEMBERS": 40, "SEND_VOICE_MESSAGES": 46}.items()}
-# what a normal member may do (@everyone and Trainer) - not MENTION_EVERYONE:
+# what a normal member may do (@everyone) - not MENTION_EVERYONE:
 # members can't ping @everyone or the ping roles
 MEMBER = ["VIEW_CHANNEL", "CREATE_INSTANT_INVITE", "CHANGE_NICKNAME", "SEND_MESSAGES", "SEND_MESSAGES_IN_THREADS",
           "CREATE_PUBLIC_THREADS", "EMBED_LINKS", "ATTACH_FILES", "ADD_REACTIONS", "USE_EXTERNAL_EMOJIS",
@@ -169,6 +169,28 @@ def card_split(text, limit=4096, total=6000):
     return out
 
 
+def v2_body(blocks, fill, rel):
+    # One message with pictures, text and role buttons in any order. 4,000 letters in all; a button is "role:<name>" -
+    # linux/discord_roles.py answers it.
+    out, files = [], []
+    for b in blocks:
+        if b.get("image"):
+            p = rel(b["image"]); name = os.path.basename(p)
+            files.append((name, open(p, "rb").read()))
+            out.append({"type": 12, "items": [{"media": {"url": "attachment://" + name}, "description": b.get("alt", "")}]})
+        elif b.get("role"):
+            btn = {"type": 2, "style": 2, "label": b["button"], "custom_id": "role:" + b["role"]}
+            m = re.match(r"^<(a?):(\w+):(\d+)>$", fill("{%s}" % b["emoji"])) if b.get("emoji") else None
+            if m: btn["emoji"] = {"id": m.group(3), "name": m.group(2), "animated": bool(m.group(1))}
+            out.append({"type": 9, "components": [{"type": 10, "content": fill("\n".join(b["text"]))}], "accessory": btn})
+        else:
+            out.append({"type": 10, "content": fill("\n".join(b["text"]))})
+    letters = sum(len(t["content"]) for c in out for t in [c] + c.get("components", []) if t["type"] == 10)
+    if letters > 4000: raise SystemExit("A post has %d letters, Discord takes 4,000." % letters)
+    return {"flags": 1 << 15, "components": out, "allowed_mentions": {"parse": []},
+            "attachments": [{"id": i, "filename": f[0]} for i, f in enumerate(files)]}, files
+
+
 def do_posts(api, L, st, C, E, rel, save_state, only=None):
     # The channels' own posts (welcome, rules, faq). A post with a picture
     # and text is TWO messages, the picture first. Kept by name in the state: the picture under the channel's
@@ -179,14 +201,19 @@ def do_posts(api, L, st, C, E, rel, save_state, only=None):
             if not spec.get("post") or spec["name"] not in C: continue
             if only and spec["name"] not in only: continue
             m = L["messages"][spec["post"]]
-            text = "\n".join(m["text"])
-            text = re.sub(r"\{(\w+)\}", lambda x: emoji_markup(E, x.group(1)), text)
-            text = re.sub(r"<#([\w-]+)>", lambda x: "<#%s>" % C[x.group(1)] if x.group(1) in C else "#" + x.group(1), text)
+            def fill(text):
+                text = re.sub(r"\{(\w+)\}", lambda x: emoji_markup(E, x.group(1)), text)
+                return re.sub(r"<#([\w-]+)>", lambda x: "<#%s>" % C[x.group(1)] if x.group(1) in C else "#" + x.group(1), text)
+            text = fill("\n".join(m.get("text", [])))
             img = rel(m["image"]) if m.get("image") else None
             files = [(os.path.basename(img), open(img, "rb").read())] if img and os.path.exists(img) else []
             cid = C[spec["name"]]
             msgs = []           # (state key, body, files, signature)
-            if text.strip():
+            if m.get("blocks"):
+                body, fl = v2_body(m["blocks"], fill, rel)
+                sig = hashlib.sha1((json.dumps(body) + "".join(hashlib.sha1(f[1]).hexdigest() for f in fl)).encode()).hexdigest()
+                msgs.append((spec["name"], body, fl, sig))
+            elif text.strip():
                 if m.get("embed"):
                     body = {"content": "", "embeds": [{"color": 0x8BC34A, "description": p} for p in card_split(text)], "allowed_mentions": {"parse": []}}
                 else:
@@ -197,7 +224,7 @@ def do_posts(api, L, st, C, E, rel, save_state, only=None):
                 psig = hashlib.sha1(("pic|" + hashlib.sha1(files[0][1]).hexdigest()).encode()).hexdigest()
                 msgs.append((spec["name"], pic, files, psig))
                 if text.strip(): msgs.append((spec["name"] + ":text", body, [], tsig))
-            elif text.strip():
+            elif text.strip() and not m.get("blocks"):
                 msgs.append((spec["name"], body, [], tsig))
             for key, body, fl, sig in msgs:
                 old = st["posts"].get(key) or {}
@@ -227,6 +254,7 @@ def main():
     ap.add_argument("--webhooks-file", default=os.path.join(HERE, "webhooks.txt"))
     ap.add_argument("--settings-file", help="(tests) instead of the layout's settings_file")
     ap.add_argument("--api", default=API, help="(tests) a stand-in Discord")
+    ap.add_argument("--name", help="another server name than the layout's (a test server)")
     ap.add_argument("--posts-only", help="only (re)post these channels' posts, e.g. welcome,faq - nothing else is touched")
     a = ap.parse_args()
 
@@ -334,6 +362,8 @@ def main():
             ev_deny = list(NO_POSTING)
             if spec.get("staff_post") or acc == "staffwrite":
                 ow.append({"id": R["Moderator"], "type": 0, "allow": str(bits(["SEND_MESSAGES", "SEND_MESSAGES_IN_THREADS", "CREATE_PUBLIC_THREADS"])), "deny": "0"})
+        elif acc == "owner":        # (only the owner and the Admin role)
+            ev_deny = ["VIEW_CHANNEL"]
         elif acc == "staff":
             ev_deny = ["VIEW_CHANNEL"]
             ow.append({"id": R["Moderator"], "type": 0, "allow": str(bits(["VIEW_CHANNEL", "SEND_MESSAGES", "READ_MESSAGE_HISTORY"])), "deny": "0"})
@@ -351,7 +381,7 @@ def main():
     C, order, later = {}, [], []
     top = max([c.get("position", 0) for c in chans if c["type"] == 4] or [0]) + 1
     for ci, cat in enumerate(L["categories"]):
-        want_ow = overwrites({"access": "chat"}, hidden)
+        want_ow = overwrites({"access": cat.get("access", "chat")}, hidden)
         c = find([4], cat["name"], "categories")
         if c is None:
             say(" + category %s" % cat["name"])
@@ -395,6 +425,8 @@ def main():
                 if fix:
                     res = api.patch("/channels/%s" % ch["id"], fix)
                     if res and not a.dry_run: ch = res
+            if kind == "text" and ch.get("type") == 5:      # (no announcement channels without Community)
+                say("   now a normal channel"); api.patch("/channels/%s" % ch["id"], {"type": 0})
             C[spec["name"]] = ch["id"]
             st["channels"][spec["name"]] = ch["id"]
             save_state()
@@ -481,18 +513,22 @@ def main():
         S = L["server"]
         api.patch("/guilds/%s/roles/%s" % (gid, gid), {"permissions": str(bits(["member"]))})
         say(" @everyone: normal member rights, no @everyone / role pings")
-        gp = {"name": S["name"], "default_message_notifications": 1 if S["default_notifications"] == "only_mentions" else 0,
+        gp = {"name": a.name or S["name"], "default_message_notifications": 1 if S["default_notifications"] == "only_mentions" else 0,
               "verification_level": S["verification_level"], "explicit_content_filter": S["explicit_content_filter"],
-              "system_channel_id": C.get(S["system_channel"]), "rules_channel_id": C[S["rules_channel"]],
-              "public_updates_channel_id": C[S["updates_channel"]], "safety_alerts_channel_id": C[S["safety_channel"]]}
+              "system_channel_id": C.get(S["system_channel"])}
+        if S.get("community"):
+            gp.update(rules_channel_id=C[S["rules_channel"]], public_updates_channel_id=C[S["updates_channel"]],
+                      safety_alerts_channel_id=C[S["safety_channel"]])
         if "system_channel_flags" in S: gp["system_channel_flags"] = S["system_channel_flags"]   # 4 + 8: no setup tips, no "wave" sticker reply
         if S.get("community") and not community:
             say(" + Community mode"); gp["features"] = list(g.get("features") or []) + ["COMMUNITY"]
+        elif community and not S.get("community"):
+            say(" - Community mode off"); gp["features"] = [f for f in g.get("features") or [] if f != "COMMUNITY"]
         api.patch("/guilds/%s" % gid, gp)
         for name in later:
             say(" #%s -> announcement channel" % name); api.patch("/channels/%s" % C[name], {"type": 5})
-        say("Join question")
-        ob = L["onboarding"]
+        ob = L.get("onboarding") or {"questions": []}
+        say("Join question" if ob["questions"] else "No join question (roles are picked in a channel)")
         try: old = api.get("/guilds/%s/onboarding" % gid) or {}
         except ApiError: old = {}
         old_p = {p["title"]: p for p in old.get("prompts", [])}
@@ -514,9 +550,8 @@ def main():
                 opts.append(x)
             prompts.append({"id": op.get("id") or snowflake(), "type": 0, "title": q["title"], "single_select": not q["multiple"],
                             "required": q["required"], "in_onboarding": True, "options": opts})
-        api.put("/guilds/%s/onboarding" % gid, {"prompts": prompts, "default_channel_ids": [C[n] for n in ob["default_channels"] if n in C],
+        if prompts: api.put("/guilds/%s/onboarding" % gid, {"prompts": prompts, "default_channel_ids": [C[n] for n in ob["default_channels"] if n in C],
                                                 "enabled": True, "mode": 0})
-        say(" on")
         st["done"]["revealed"] = True
 
     save_state()

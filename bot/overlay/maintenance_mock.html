@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Maintenance Screen Mockup</title>
+<!--
+  MOCKUP ONLY (2026-11-14): three ways to show "the bot is being fixed" on
+  the stream, drawn like the other Pokegear cards (gsc.js - the game's own
+  tiles, font and palettes). Pick one, then it becomes a ?card= of
+  pokegear.html that the bot (or I, over SSH) switches on through the relay.
+  Nothing here talks to the bot.
+-->
+<style>
+  :root { --bg: #f4f1ea; --ink: #2b2b2b; --muted: #6b6b6b; --line: #d8d2c4; --accent: #3a6ea5; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1c1d21; --ink: #e8e6e1; --muted: #a09d96; --line: #3a3b40; --accent: #7fa8d8; } }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 18px; }
+  .states { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+  .states button { font: inherit; padding: 6px 12px; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 6px; cursor: pointer; }
+  .states button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+  figure { margin: 0; }
+  canvas { display: block; image-rendering: pixelated; width: 100%; max-width: 480px; height: auto; border-radius: 4px; }
+  figcaption { margin-top: 8px; }
+  figcaption b { display: block; }
+  figcaption span { color: var(--muted); font-size: 14px; }
+  .notes { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 16px; color: var(--muted); font-size: 14px; }
+  .notes li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Maintenance screen: three options</h1>
+  <p class="lead">Shown over the game while the bot is restarted or fixed, in the Pokégear's own look. Click a situation to see each card's text.</p>
+  <div class="states" id="states"></div>
+  <div class="grid">
+    <figure><canvas id="radio"></canvas><figcaption><b>A. Radio</b><span>A "MAINTENANCE" station; the text box says what's going on, letter by letter like the radio card.</span></figcaption></figure>
+    <figure><canvas id="phone"></canvas><figcaption><b>B. Phone call</b><span>The phone card: a call from the bot's maker, the contact list showing what's being done.</span></figcaption></figure>
+    <figure><canvas id="clock"></canvas><figcaption><b>C. Clock</b><span>The clock card with when it went down and when it should be back; the box says why.</span></figcaption></figure>
+  </div>
+  <div class="notes">
+    <ul>
+      <li>Same size as the game screen (160×144, scaled), so it can sit right on top of the game while BizHawk restarts.</li>
+      <li>Switched on and off through the overlay relay: by the bot itself (a crash, a restart) or by me over SSH (a hotfix), with the reason and an expected time.</li>
+      <li>"Back!" shows for a few seconds, then the card goes away and the game is visible again.</li>
+    </ul>
+  </div>
+</main>
+<script src="gsc.js"></script>
+<script>
+(async () => {
+  const SCALE = 3, LINE = 18, LETTER_MS = 30;
+  const gsc = await GSC.load("gfx/", { frame: 1 });
+  const STATES = {
+    hotfix: { label: "Hotfix", station: "MAINTENANCE", why: "A QUICK HOTFIX", contacts: ["THE DEV", "QUICK FIX", "BACK SOON"],
+      lines: ["Quick fix in progress! The hunt is paused for a few minutes.", "Every encounter and shiny so far is safe."] },
+    restart: { label: "Restart", station: "MAINTENANCE", why: "A RESTART", contacts: ["THE DEV", "RESTARTING", "BACK SOON"],
+      lines: ["Restarting the bot. The game picks up right where it was.", "Back in about a minute!"] },
+    crash: { label: "Something broke", station: "MAINTENANCE", why: "A PROBLEM, BEING LOOKED AT", contacts: ["THE DEV", "LOOKING", "INTO IT"],
+      lines: ["Oops! The bot hit a problem and stopped.", "It's being looked at. The hunt will be back soon."] },
+    back: { label: "Back!", station: "SHINY HUNT", why: "ALL GOOD", contacts: ["THE DEV", "ALL FIXED", "HUNTING"],
+      lines: ["All fixed! Back to hunting shinies."] },
+  };
+  let cur = "hotfix";
+  const since = new Date(); since.setMinutes(since.getMinutes() - 3);
+  const eta = new Date(since.getTime() + 15 * 60000);
+  const clock = d => `${String((d.getHours() % 12) || 12).padStart(2, " ")}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() < 12 ? "AM" : "PM"}`;
+  const fit = (s, w) => String(s || "").toUpperCase().slice(0, w);
+  const center = (s, w) => { s = fit(s, w); return " ".repeat(Math.floor((w - s.length) / 2)) + s; };
+
+  function wrap(text) {
+    const lines = [];
+    let line = "";
+    for (const word of text.split(/\s+/).filter(Boolean)) {
+      if (!line) line = word;
+      else if (line.length + 1 + word.length <= LINE) line += " " + word;
+      else { lines.push(line); line = word; }
+    }
+    if (line) lines.push(line);
+    const pages = [];
+    for (let i = 0; i < lines.length; i += 2) pages.push([lines[i], lines[i + 1] || ""]);
+    return pages;
+  }
+
+  const boxes = { radio: ["", ""], phone: ["", ""], clock: ["", ""] };
+  const arrows = { radio: false, phone: false, clock: false };
+  let blink = true;
+  function render(card) {
+    const st = STATES[cur];
+    const s = gsc.pokegearScreen(card);
+    if (card === "radio") {
+      s.text(2, 9, center(st.station, 16));
+    } else if (card === "phone") {
+      st.contacts.forEach((n, i) => s.text(2, 4 + i * 2, fit(n, 15)));
+    } else {
+      // The clock card's SWITCH button (tiles $30-$33 at 12-19, rows 0-2),
+      // made wider to the left so MAINTENANCE fits: corners at 8 and 19.
+      const P = (x, y) => s.pal[y * 20 + x];
+      const corner = [P(12, 0), P(19, 0), P(12, 2), P(19, 2)], inside = P(13, 0);
+      for (let x = 8; x <= 19; x++) { s.put(x, 0, 0x7f, inside); s.put(x, 1, 0x7f, inside); s.put(x, 2, 0x7f, inside); }
+      s.put(8, 0, 0x30, corner[0]); s.put(19, 0, 0x31, corner[1]); s.put(8, 2, 0x32, corner[2]); s.put(19, 2, 0x33, corner[3]);
+      s.text(9, 1, "MAINTENANCE", inside);
+      if (cur === "back") { s.text(4, 5, clock(new Date())); s.text(6, 8, "BACK!"); }
+      else { s.text(4, 5, clock(since)); s.text(6, 8, "PAUSED"); }
+    }
+    s.text(1, 14, boxes[card][0]);
+    s.text(1, 16, boxes[card][1]);
+    if (arrows[card] && blink) s.put(18, 17, GSC.CHARS["▼"]);
+    gsc.draw(document.getElementById(card), s, SCALE);
+  }
+  const renderAll = () => ["radio", "phone", "clock"].forEach(render);
+
+  // Each card's text: radio and phone say the lines; the clock gives times, then why.
+  function script(card) {
+    const st = STATES[cur];
+    if (card === "phone") return [cur === "back" ? "Ring ring! It's THE DEV calling." : "Ring ring! It's THE DEV calling.", ...st.lines];
+    if (card === "clock") {
+      // (one sentence, wrapped across full pages - no page with just "PM.")
+      if (cur === "back") return ["Back at " + clock(new Date()).trim() + " - hunting shinies again!"];
+      return ["Paused at " + clock(since).trim() + ", back to hunting shortly. Why: " + st.why.toLowerCase() + "."];
+    }
+    return st.lines;
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let run = 0;
+  async function play(card, id) {
+    while (id === run) {
+      for (const text of script(card)) {
+        for (const pg of wrap(text)) {
+          if (id !== run) return;
+          boxes[card] = ["", ""]; arrows[card] = false;
+          for (let l = 0; l < 2; l++) for (const ch of pg[l]) {
+            if (id !== run) return;
+            boxes[card][l] += ch; render(card);
+            if (ch !== " ") await sleep(LETTER_MS);
+          }
+          arrows[card] = true; render(card);
+          await sleep(2200);
+        }
+      }
+      await sleep(600);
+    }
+  }
+  function choose(k) {
+    cur = k; run++;
+    document.querySelectorAll("#states button").forEach(b => b.classList.toggle("on", b.dataset.k === k));
+    ["radio", "phone", "clock"].forEach(c => { boxes[c] = ["", ""]; play(c, run); });
+  }
+  const bar = document.getElementById("states");
+  for (const [k, v] of Object.entries(STATES)) {
+    const b = document.createElement("button");
+    b.textContent = v.label; b.dataset.k = k; b.onclick = () => choose(k);
+    bar.appendChild(b);
+  }
+  setInterval(() => { blink = !blink; renderAll(); }, 450);
+  choose("hotfix");
+})();
+</script>
+</body>
+</html>

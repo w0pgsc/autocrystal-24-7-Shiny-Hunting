@@ -2213,8 +2213,8 @@ end
 --
 -- v2 (this version) guessed the specific cause was a wandering courtyard
 -- NPC opening a dialogue box mid-delay, and patched it by blindly
--- pressing B 10 times after the delay before saving. Testing confirmed
--- that guess was wrong - the actual game console showed normal Pokegear
+-- pressing B 10 times after the delay before saving. That guess
+-- was wrong - the actual game console showed normal Pokegear
 -- calls coming in and being declined, not a stuck dialogue. That means a
 -- bounded, unconditional "press B N times" patch was never actually
 -- verifying anything; it happened to do nothing meaningful and the real

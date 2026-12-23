@@ -16,6 +16,32 @@ M.enabled = true
 local lastText = nil
 local offlineUntil = 0
 
+-- The posts as lines in a file the relay reads (overlay_relay.ps1
+-- -InboxFile) instead of web calls the emulator waits on - the relay answers
+-- slowly while it serves OBS, and not at all when it's down. M.INBOX: the file (the launcher sets
+-- it once the relay says it reads one); nil: the web, as before. One open
+-- handle, a line and a flush a post; past M.INBOX_MAX it starts a new file.
+M.INBOX = nil
+M.INBOX_MAX = 2 * 1024 * 1024
+local inbox = nil
+local function inbox_post(json)
+    if not inbox then
+        inbox = io.open(M.INBOX, "ab")
+        if not inbox then return false end
+    end
+    local ok = inbox:write(json, "\n")
+    if not ok then pcall(inbox.close, inbox); inbox = nil; return false end
+    inbox:flush()
+    local size = inbox:seek("end")
+    if size and size > M.INBOX_MAX then
+        inbox:close(); inbox = nil
+        os.remove(M.INBOX .. ".old")
+        os.rename(M.INBOX, M.INBOX .. ".old")
+    end
+    return true
+end
+function M.close_inbox() if inbox then pcall(inbox.close, inbox); inbox = nil end end
+
 local function json_escape(value)
     local s = tostring(value)
     s = s:gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('\n', '\\n'):gsub('\r', '\\r'):gsub('\t', '\\t')
@@ -63,7 +89,9 @@ local function encode_state(state)
 end
 
 local function post(json)
-    if not M.enabled or os.time() < offlineUntil then return false end
+    if not M.enabled then return false end
+    if M.INBOX then return inbox_post(json) end
+    if os.time() < offlineUntil then return false end
     local ok, response = pcall(comm.httpPost, M.URL, json)
     if not ok or response ~= "ok" then
         offlineUntil = os.time() + M.RETRY_SECONDS
@@ -86,12 +114,34 @@ end
 --   location, time_of_day ("MORN"/"DAY"/"NITE"), session_seconds, phase,
 --   since_shiny, total, shinies, lowest_dv_sum, longest_streak,
 --   current = {species, atk, def, spe, spc, item, shiny, streak},
---   recent_shinies = {{species, atk, def, spe, spc, time (os.time())}, ...},
+--   recent_shinies = {{species, atk, def, spe, spc, nickname, namer, time (os.time())}, ...},
 --   targets = {species, ...}, section = {caught, total},
 --   encounters = {{species, atk, def, spe, spc, item, shiny}, ...},
 --   records = (the same shape: the session's best DVs).
 function M.state(state)
     return post('{"state":' .. encode_state(state) .. '}')
+end
+-- (for data/overlay_feed.lua's post sliced over frames: the encoder, and
+-- the sending of a whole JSON line)
+M.encode = function(v) return encode(v) end
+M.post_raw = function(json) return post(json) end
+
+-- The maintenance card over the game (overlay/maint.js): on with why ("a
+-- problem, being looked at"), off with nil - gone at once. The
+-- relay keeps it through a restart (overlay_relay.ps1's MaintFile).
+function M.maint(why)
+    if why == nil then return post('{"maint":null}') end
+    return post('{"maint":{"why":"' .. json_escape(why) .. '","since":' .. os.time() .. '}}')
+end
+
+-- The chat's vote box over the game (data/chat.lua -> overlay/scene.html's
+-- "switch" vote; nil: off). Only as a line in the relay's file - never a web
+-- call the emulator waits on; false while there's no file yet (the launcher
+-- sets M.INBOX a few seconds in): the caller tries again.
+function M.vote(v)
+    if not M.enabled or not M.INBOX then return false end
+    if v == nil then return inbox_post('{"vote":null}') end
+    return inbox_post('{"vote":' .. encode(v) .. '}')
 end
 
 -- For tests: forget the last line and any back-off.

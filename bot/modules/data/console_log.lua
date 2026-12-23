@@ -33,7 +33,7 @@ local M = {}
 -- function to close/reopen or otherwise recreate the console window
 -- itself - console.clear() (called below) is the only text-clearing
 -- primitive it exposes, there is nothing stronger this script can call.
--- The player's own workaround (manually closing and reopening the actual
+-- The workaround by hand (manually closing and reopening the actual
 -- console window, not just clearing it) still fixed the slowdown when
 -- automatic clearing at the old 5000 interval did not, which means
 -- clearing 5x more often - keeping the console's backlog at most 1000

@@ -68,6 +68,17 @@ function M.set(key, value)
 end
 
 function M.save()
+    -- (a key in the file this copy never loaded - written since by someone
+    -- else, or by a newer launcher - is kept, not wiped: an older launcher
+    -- window's save dropped the #daily-log webhook, 2026-11-20)
+    local f0 = io.open(M.FILE, "r")
+    if f0 then
+        for line in f0:lines() do
+            local key, value = line:gsub("\r$", ""):match("^([%w_]+)=(.*)$")
+            if key and M.values[key] == nil then M.values[key] = value end
+        end
+        f0:close()
+    end
     local keys = {}
     for key, _ in pairs(M.values) do
         table.insert(keys, key)

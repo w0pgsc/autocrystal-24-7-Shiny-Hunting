@@ -3,6 +3,8 @@
 # The Discord bot token, settings (webhooks, ping ids), stats, records, logs
 bot/token.txt
 bot/modules/data/*.txt
+!bot/modules/data/name_blocklist.txt
+bot/youtube.txt
 bot/modules/*.txt
 bot/data/*_stats.txt
 bot/logs/

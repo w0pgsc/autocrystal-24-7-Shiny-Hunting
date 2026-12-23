@@ -273,25 +273,39 @@ end
 -- one with more grass within WANDER wanders (Route 32: 24, the loop 12). Nothing in a
 -- cutscene's trigger or an unbeaten trainer's sight (World.avoid).
 -- rand(n) -> 1..n (math.random). Returns tiles, isLoop like world_tiles.
+-- kept: a table the caller keeps between calls for one pair (the pacer's) -
+-- the patch itself (who stands where, its tiles) is looked up once, not at
+-- every new loop: that's after every battle.
 M.WANDER = 6
 M.WANDER_TRIES = 8
-function M.wander_tiles(World, key, pair, flag, rand)
+function M.wander_tiles(World, key, pair, flag, rand, kept)
     rand = rand or math.random
     local m = World.map(key)
     local env = (m.env == "CAVE" or m.env == "DUNGEON") and 4 or 0
-    local blocked = World.blocked and World.blocked(key, flag) or {}
-    local avoid = World.avoid and World.avoid(key, flag) or {}
-    local coll = function(x, y)
-        local k = x .. "," .. y
-        if blocked[k] or avoid[k] then return nil end
-        return World.coll(key, x, y)
+    local patch = kept and kept.patch
+    if not patch then
+        local blocked = World.blocked and World.blocked(key, flag) or {}
+        local avoid = World.avoid and World.avoid(key, flag) or {}
+        local coll = function(x, y)
+            local k = x .. "," .. y
+            if blocked[k] or avoid[k] then return nil end
+            return World.coll(key, x, y)
+        end
+        local big, n = M.region(coll, pair[1], pair[2], env, m.w, m.h, M.WANDER)
+        local _, n0 = M.region(coll, pair[1], pair[2], env, m.w, m.h, M.RADIUS)
+        local cands = {}
+        for k in pairs(big) do cands[#cands + 1] = k end
+        table.sort(cands)
+        patch = {coll = coll, n = n, n0 = n0, cands = cands}
+        if kept then kept.patch = patch end
     end
-    local big, n = M.region(coll, pair[1], pair[2], env, m.w, m.h, M.WANDER)
-    local _, n0 = M.region(coll, pair[1], pair[2], env, m.w, m.h, M.RADIUS)
-    if n <= n0 then return M.world_tiles(World, key, pair, nil, flag) end
-    local cands = {}
-    for k in pairs(big) do cands[#cands + 1] = k end
-    table.sort(cands)
+    local coll, n, n0, cands = patch.coll, patch.n, patch.n0, patch.cands
+    if n <= n0 then
+        if not patch.plain then patch.plain = {M.world_tiles(World, key, pair, nil, flag)} end
+        local out = {}
+        for i, t in ipairs(patch.plain[1]) do out[i] = t end
+        return out, patch.plain[2]
+    end
     for _ = 1, M.WANDER_TRIES do
         local k = cands[rand(#cands)]
         local hx, hy = k % 1024, k // 1024
@@ -313,24 +327,115 @@ end
 
 -- The pacing walk for hunt / story / evolve: p:next(x, y) -> the next tile
 -- to walk to (x, y: where we stand, nil off the map); a new loop
--- (wander_tiles) each time round. p:fallback(): just the pair from now on
--- (a loop tile out of reach). p:size(): tiles in the current round.
+-- (wander_tiles) each time round. p:peek(x, y): the tile after that one;
+-- p.way(a, b): the way between two tiles next to each other.
+-- p:fallback(): just the pair from now on (a loop tile out of reach).
+-- p:size(): tiles in the current round.
+-- Every tile it gives is next to where we stand whenever the patch's own
+-- tiles lead there (a new loop starts a few tiles off - after every battle,
+-- and where the walk to the spot comes in): the tiles between come first,
+-- one a pace. A pace is then a single step the walker needs no search for -
+-- no standing still to find the way to the loop.
 function M.pacer(World, key, pair, flag, rand)
-    local p = {path = nil, i = 0, pairOnly = false}
-    function p:next(x, y)
-        if not self.path or self.i >= #self.path then
-            if self.pairOnly then
-                self.path = {{pair[1], pair[2]}, {pair[3], pair[4]}}
-            else
-                self.path = M.wander_tiles(World, key, pair, flag, rand)
+    -- (last: the tile next() gave last - not reached: someone stands there,
+    -- who the map data doesn't know about)
+    local p = {path = nil, i = 0, pairOnly = false, last = nil}
+    local kept = {}
+    local m = World.map(key)
+    local env = m and ((m.env == "CAVE" or m.env == "DUNGEON") and 4 or 0) or 0
+    local kind = PERMISSION[World.coll(key, pair[1], pair[2]) or -1]
+    local walls
+    local function free(x, y)
+        if not m or x < 0 or y < 0 or x >= m.w * 2 or y >= m.h * 2 then return false end
+        if walls[x .. "," .. y] then return false end
+        return M.loop_tile(World.coll(key, x, y), env, kind)
+    end
+    -- The patch tiles from (x, y) to (tx, ty), both left out - nil: none
+    -- within a few steps (the walker finds its own way then, as before).
+    local function between(x, y, tx, ty)
+        if not walls then
+            walls = {}
+            for k in pairs(World.blocked and World.blocked(key, flag) or {}) do walls[k] = true end
+            for k in pairs(World.avoid and World.avoid(key, flag) or {}) do walls[k] = true end
+        end
+        local from = {[x .. "," .. y] = false}
+        local queue, head = {{x, y}}, 1
+        while head <= #queue and #queue < 400 do
+            local cx, cy = queue[head][1], queue[head][2]
+            head = head + 1
+            for _, d in ipairs(DIRS) do
+                local nx, ny = cx + d.dx, cy + d.dy
+                local k = nx .. "," .. ny
+                if from[k] == nil and free(nx, ny) then
+                    from[k] = {cx, cy}
+                    if nx == tx and ny == ty then
+                        local steps, at = {}, from[k]
+                        while at and not (at[1] == x and at[2] == y) do
+                            table.insert(steps, 1, {at[1], at[2]})
+                            at = from[at[1] .. "," .. at[2]]
+                        end
+                        return steps
+                    end
+                    queue[#queue + 1] = {nx, ny}
+                end
             end
-            self.path = M.from_here(self.path, x, y)
-            self.i = 0
+        end
+        return nil
+    end
+    local function refill(self, x, y)
+        if self.pairOnly then
+            self.path = {{pair[1], pair[2]}, {pair[3], pair[4]}}
+        else
+            self.path = M.wander_tiles(World, key, pair, flag, rand, kept)
+        end
+        if #self.path > 2 and (rand or math.random)(2) == 2 then
+            local rev = {}
+            for k = #self.path, 1, -1 do rev[#rev + 1] = self.path[k] end
+            self.path = rev
+        end
+        self.path = M.from_here(self.path, x, y)
+        self.i = 0
+    end
+    function p:next(x, y)
+        -- (the last tile wasn't reached: on to the loop's next one, the
+        -- walker finds the way round them - never the same tile again
+        -- as one "in between")
+        local missed = x and y and self.last and (self.last[1] ~= x or self.last[2] ~= y)
+        if not self.path or self.i >= #self.path then refill(self, x, y) end
+        local t = self.path[self.i + 1]
+        if missed and t and #self.path > 1 and t[1] == self.last[1] and t[2] == self.last[2] then
+            self.i = self.i + 1
+            if self.i >= #self.path then refill(self, x, y) end
+            t = self.path[self.i + 1]
+        end
+        if not missed and x and y and t and kind ~= nil and math.abs(t[1] - x) + math.abs(t[2] - y) > 1 then
+            local steps = between(x, y, t[1], t[2])
+            for k = #(steps or {}), 1, -1 do table.insert(self.path, self.i + 1, steps[k]) end
         end
         self.i = self.i + 1
-        return self.path[self.i]
+        self.last = self.path[self.i]
+        return self.last
+    end
+    -- The tile after the one next() just gave, without moving on - (x, y)
+    -- that tile: at the end of a round the next round is made now, from
+    -- there, and next() then starts on it. So the walk can carry on into it
+    -- without stopping (Walker.go's goal.then_dir).
+    function p:peek(x, y)
+        if not self.path or self.i >= #self.path then refill(self, x, y) end
+        return self.path[self.i + 1]
+    end
+    -- The way from tile a to tile b if they're next to each other, else nil.
+    function p.way(a, b)
+        if not (a and b) then return nil end
+        for _, d in ipairs(DIRS) do
+            if a[1] + d.dx == b[1] and a[2] + d.dy == b[2] then return d.name end
+        end
+        return nil
     end
     function p:fallback() self.pairOnly, self.path = true, nil end
+    -- A new round from wherever the player is next (after a battle: a fresh
+    -- random way round).
+    function p:reshuffle() self.path, self.last = nil, nil end
     function p:size() return self.path and #self.path or 0 end
     return p
 end

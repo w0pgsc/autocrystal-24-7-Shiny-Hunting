@@ -18,6 +18,8 @@
 -- code there - fails the check and gets the old blind presses.
 
 local M = {}
+local incomingPos
+local letterSite, letterFrame, arrowFrame
 
 local SITES = {
     crystal = {
@@ -44,6 +46,8 @@ end
 -- Once per game: which loops this ROM has. version/region: ROM bytes
 -- 0x141/0x142, like the modules read them.
 function M.setup(version, region)
+    incomingPos = nil
+    letterSite, letterFrame, arrowFrame = nil, nil, nil
     M.sites = nil
     local set = (version == 0x54 and SITES.crystal) or ((version == 0x55 or version == 0x58) and SITES.gs) or nil
     if set == nil or region == 0x4A or region == 0x4B then return false end
@@ -51,6 +55,24 @@ function M.setup(version, region)
         local want = bytes(s[2])
         local ok, got = pcall(memory.read_bytes_as_binary_string, s[1], #want, "ROM")
         if not ok or got ~= want then return false end
+    end
+    -- Crystal 1.1 / 1.0 PrintLetterDelay.updatedelay, once per letter.
+    -- Avoid .checkjoypad, which spins many times within a frame.
+    if set == SITES.crystal then
+        -- Script_ReceivePhoneCall: refreshscreen, callasm RingTwice,
+        -- memcall wCallerContact + 9, waitbutton. During the rings
+        -- wScriptPos already points to memcall.
+        local call = bytes("48 00 0E 24 6F 42 02 48 D0 54")
+        if memory.read_bytes_as_binary_string(0x90241, #call, "ROM") == call then
+            incomingPos = 0x4247
+        end
+        local signature = bytes("EA B2 CF CD 84 09 FA D7 C2")
+        for _, addr in ipairs({0x3162, 0x3146}) do
+            if memory.read_bytes_as_binary_string(addr, #signature, "ROM") == signature then
+                letterSite = addr
+                break
+            end
+        end
     end
     M.sites = set
     return true
@@ -60,15 +82,53 @@ end
 function M.register(mem)
     if M.sites == nil then return end
     for i, s in ipairs(M.sites) do
-        mem.RegisterROMHook(s[1], function() M.lastFrame = emu.framecount() end, "Detect Button Wait " .. i)
+        mem.RegisterROMHook(s[1], function()
+            M.lastFrame = emu.framecount()
+            arrowFrame = i == 1 and M.lastFrame or nil
+            letterFrame = nil
+        end, "Detect Button Wait " .. i)
     end
+    if letterSite then
+        mem.RegisterROMHook(letterSite, function()
+            letterFrame = emu.framecount()
+            arrowFrame = nil
+        end, "Detect printing letter")
+    end
+end
+
+function M.incoming_call(read)
+    return incomingPos and read and read(0xD439) == 0x24
+        and read(0xD43A) + 256 * read(0xD43B) == incomingPos
 end
 
 function M.available() return M.sites ~= nil end
 
 -- True while the game sits in one of the loops (this frame or the last).
 function M.waiting()
-    return M.sites ~= nil and emu.framecount() - M.lastFrame <= 2
+    if not M.sites then return false end
+    local age = emu.framecount() - M.lastFrame
+    return age >= 0 and age <= 2
+end
+
+-- Only called by overworld dialogue loops. Incoming calls, item finds and
+-- trainer conversations can all run nested scripts with different stacks.
+function M.advance_text(screen, afterFrame)
+    if not (letterFrame or arrowFrame) or not letterSite or not screen then return false end
+    local now = emu.framecount()
+    local button = arrowFrame and "A" or "B"
+    local age = now - (letterFrame or arrowFrame)
+    letterFrame, arrowFrame = nil, nil
+    -- A ROM hook inside frameadvance can see the previous frame count.
+    -- Accept it once on return, never after a longer gap or a state load.
+    if age ~= 0 and not (afterFrame and age == 1) then return false end
+    if screen.menu_waiting() or screen.yes_no() then return false end
+    -- Consume the prompt so waiting() cannot repeat it during its two-frame
+    -- grace period. A new hook firing during the press is still observed.
+    M.lastFrame = -100
+    -- One frame only. A is a new edge even after holding B through text.
+    joypad.set({[button] = true})
+    emu.frameadvance()
+    return true
 end
 
 -- One go at moving the battle on: press btn if the game is waiting for it,

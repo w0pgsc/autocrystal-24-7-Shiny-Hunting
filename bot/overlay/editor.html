@@ -24,6 +24,9 @@
   .box { position: absolute; cursor: move; }
   .box.panel { outline: 3px dashed rgba(60, 120, 255, 0.7); outline-offset: -3px; }
   .box.game { background: #c9ccd2; outline: 3px solid #888; outline-offset: -3px; display: flex; align-items: center; justify-content: center; color: #555; font: 36px monospace; }
+  /* The rare timer: a free box over the panels (on top, so it can be grabbed there). */
+  .box.rare { outline: 3px dashed rgba(40, 200, 120, 0.95); outline-offset: -3px; z-index: 4; }
+  .clean .box.rare:not(.sel) { outline-color: transparent; }
   .box.sel { outline: 4px solid #ff9a1f; outline-offset: -4px; z-index: 5; }
   .box.bad { outline-color: #e33; }
   .box .tag { position: absolute; left: 6px; top: 6px; background: rgba(20, 22, 28, 0.85); color: #fff; font: 20px system-ui; padding: 2px 8px; border-radius: 4px; pointer-events: none; white-space: nowrap; }
@@ -137,6 +140,11 @@
   <h2>Add a panel</h2>
   <div class="row"><select id="addType" style="flex:1"></select><button id="add">Add</button></div>
 
+  <h2>Rare timer</h2>
+  <div class="row"><button id="rareToggle" style="flex:1">Add the rare timer</button></div>
+  <label><span>Sprite</span><select id="rareSide"><option value="left">Left of the counter</option><option value="right">Right of the counter</option></select></label>
+  <p class="note">The rarest Pokemon here that's still needed (5% or less) and how long since the bot last met it. A free box: drag it anywhere, over any panel; its height sets the sprite's size. The counter is the bot's hunting time where that Pokemon lives since it last met it. This preview runs on example data, so its time is made up; on stream it shows the bot's real time (nothing until the bot has met something at the spot it hunts).</p>
+
   <h2>Whole layout</h2>
   <label><span>Pixels</span><select id="scale"><option value="2">2x (smaller)</option><option value="3">3x (bigger)</option></select></label>
   <label><span>Clouds</span><input id="clouds" type="range" min="0" max="1" step="0.05" style="flex:1"><b id="cloudsVal" style="width:34px;text-align:right"></b></label>
@@ -172,8 +180,8 @@
   <p class="note">A rare event, every 4-10 hours live: for half a minute or so, Unown blink in and out all over the panels.</p>
 
   <h2>Chat poll / bet</h2>
-  <div class="row"><button id="votePoll">Test poll</button><button id="voteBet">Test bet</button><button id="voteOff">Off</button></div>
-  <p class="note">A sample over the game, here and in OBS: the call at the top for 8 s, then the box with made-up votes for 40 s, then the result. Nothing reads YouTube chat yet.</p>
+  <div class="row"><button id="votePoll">Test poll</button><button id="voteBet">Test bet</button><button id="voteSwitch">Test switch vote</button><button id="voteOff">Off</button></div>
+  <p class="note">A sample over the game, here and in OBS: the call at the top for 8 s, then the box with made-up votes for 40 s, then the result. YouTube chat drives two polls for real, in the poll's box: where the hunt goes next (!switchlocation) and who leads the party (!switchlead). Bets and the count box (Test switch vote) have only these samples so far.</p>
   <p class="note">Where the Game Boy screen shows (scene pixels), so the box lands on the game's own text box. The sample draws its edge in orange: line it up with the game in OBS.</p>
   <div class="grid2">
     <label><span>X</span><input id="scrX" type="number"></label>
@@ -216,12 +224,15 @@
   }
   let layout = await AC_LAYOUT.load();
   let savedText = JSON.stringify(layout);
-  let sel = null;                 // "game" or a panel index
+  let sel = null;                 // "game", "rare" (the rare timer) or a panel index
   let dirty = false;
 
   const G = () => 8 * (parseInt(layout.scale, 10) || 2);   // a tile, in pixels
   const snapG = v => Math.round(v / G()) * G();
-  const boxOf = key => key === "game" ? layout.game : layout.panels[key];
+  const boxOf = key => key === "game" ? layout.game : key === "rare" ? layout.rare : layout.panels[key];
+  // (the rare timer is meant to sit over the panels: never an overlap, never
+  // something the other boxes snap or grow to - only listed where it's drawn)
+  const isFree = key => key === "rare";
 
   // ----- fit the 1920x1080 stage into the window -----
   let zoom = 1;
@@ -268,6 +279,7 @@
   // ----- the boxes -----
   function problems(key) {
     const b = boxOf(key), out = [];
+    if (isFree(key)) return (b.x < 0 || b.y < 0 || b.x + b.w > 1920 || b.y + b.h > 1080) ? ["off screen"] : [];
     if (key !== "game") {
       const m = AC_LAYOUT.MODULES[b.type];
       if (m && (b.w / G() < m.min[0] || b.h / G() < m.min[1])) out.push(`too small (needs ${m.min[0]}x${m.min[1]} tiles)`);
@@ -285,16 +297,19 @@
   function draw() {
     if (typeof showScreen === "function") showScreen();   // (the Game Boy screen's numbers follow the game box until set)
     boxesEl.innerHTML = "";
-    const keys = ["game", ...layout.panels.map((_, i) => i)];
+    if (sel === "rare" && !layout.rare) sel = null;
+    // (the rare timer last: on top of the panels it sits over)
+    const keys = ["game", ...layout.panels.map((_, i) => i), ...(layout.rare ? ["rare"] : [])];
     for (const key of keys) {
       const b = boxOf(key);
       const el = document.createElement("div");
-      el.className = "box " + (key === "game" ? "game" : "panel") + (sel === key ? " sel" : "") + (problems(key).length ? " bad" : "");
+      el.className = "box " + (key === "game" ? "game" : isFree(key) ? "rare" : "panel") + (sel === key ? " sel" : "") + (problems(key).length ? " bad" : "");
       Object.assign(el.style, { left: b.x + "px", top: b.y + "px", width: b.w + "px", height: b.h + "px" });
       if (key === "game") { el.textContent = `GAME CAPTURE ${b.w}x${b.h}`; el.classList.toggle("live", !!liveStream); }
       const tag = document.createElement("div");
       tag.className = "tag";
-      const label = key === "game" ? "Game" : (AC_LAYOUT.MODULES[b.type] ? AC_LAYOUT.MODULES[b.type].label.split(" (")[0] : b.type);
+      if (isFree(key)) Object.assign(tag.style, { top: "auto", bottom: "calc(100% + 4px)", left: 0, fontSize: "16px" });   // (above it: the box is small)
+      const label = key === "game" ? "Game" : isFree(key) ? "Rare timer" : (AC_LAYOUT.MODULES[b.type] ? AC_LAYOUT.MODULES[b.type].label.split(" (")[0] : b.type);
       tag.innerHTML = `<b>${label}</b> ${Math.round(b.w / G())}x${Math.round(b.h / G())}`;
       el.appendChild(tag);
       for (const h of ["n", "s", "e", "w", "ne", "nw", "se", "sw"]) {
@@ -447,7 +462,8 @@
         if (handle.includes("n")) { const t = stick(start.y + dy, vy, free); y = t.v; h = start.y + start.h - y; if (t.hit !== null) guide(false, t.hit); }
         if (shapeLocked) { h = Math.round(w * 9 / 10); }
       }
-      Object.assign(b, { x, y, w: Math.max(G() * 3, w), h: Math.max(G() * 3, h) });
+      // (the rare timer may be smaller: 4 x 2 tiles)
+      Object.assign(b, { x, y, w: Math.max(G() * (isFree(key) ? 4 : 3), w), h: Math.max(G() * (isFree(key) ? 2 : 3), h) });
       changed();
     };
     const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); clearGuides(); changed(); };
@@ -498,8 +514,21 @@
     $("selNone").hidden = !!has;
     $("selBox").hidden = !has;
     if (!has) return;
-    const b = boxOf(sel), isGame = sel === "game";
+    const b = boxOf(sel), isGame = sel === "game", isRare = isFree(sel);
     $("selType").disabled = isGame;
+    $("selType").parentElement.hidden = isRare;
+    for (const id of ["fillRight", "fillDown", "fillLeft", "fillUp"]) $(id).disabled = isRare;
+    if (isRare) {
+      $("dup").disabled = true; $("del").disabled = false;
+      for (const [id, k] of [["selX", "x"], ["selY", "y"], ["selW", "w"], ["selH", "h"]]) {
+        if (document.activeElement !== $(id)) $(id).value = b[k];
+        $(id).step = G();
+      }
+      $("selTextRow").hidden = true; $("selInside").hidden = true; $("selOpts").dataset.key = "";
+      const p = problems(sel);
+      $("selInfo").textContent = `Rare timer, ${Math.round(b.w / G())} x ${Math.round(b.h / G())} tiles - the height sets the sprite's size` + (p.length ? " - " + p.join(", ") : "");
+      return;
+    }
     if (!isGame) $("selType").value = b.type;
     $("selTextRow").hidden = isGame || b.type !== "title";
     if (!isGame && b.type === "title" && document.activeElement !== $("selText")) $("selText").value = b.text || "";
@@ -562,7 +591,7 @@
 
   // Grow towards the next box (or the screen edge) in one direction.
   function fill(dir) {
-    if (sel === null) return;
+    if (sel === null || isFree(sel)) return;
     const b = boxOf(sel);
     const others = ["game", ...layout.panels.map((_, i) => i)].filter(k => k !== sel).map(boxOf);
     const overlapY = o => o.y < b.y + b.h && b.y < o.y + o.h;
@@ -579,15 +608,31 @@
   $("fillUp").onclick = () => fill("up");
 
   $("dup").onclick = () => {
-    if (sel === null || sel === "game") return;
+    if (sel === null || sel === "game" || isFree(sel)) return;
     const b = AC_LAYOUT.copy(boxOf(sel));
     b.x = Math.min(1920 - b.w, b.x + G() * 2); b.y = Math.min(1080 - b.h, b.y + G() * 2);
     layout.panels.push(b); sel = layout.panels.length - 1; changed();
   };
   $("del").onclick = () => {
     if (sel === null || sel === "game") return;
+    if (isFree(sel)) { rareOff(); return; }
     layout.panels.splice(sel, 1); sel = null; changed();
   };
+  // ----- the rare timer: added and taken away here, placed like any box -----
+  // (12 x 3 tiles in the middle of the screen to start - the sprite left)
+  function showRare() {
+    $("rareToggle").textContent = layout.rare ? "Remove the rare timer" : "Add the rare timer";
+    $("rareSide").value = layout.rare && layout.rare.side === "right" ? "right" : "left";
+    $("rareSide").disabled = !layout.rare;
+  }
+  function rareOff() { delete layout.rare; if (sel === "rare") sel = null; showRare(); changed(); }
+  $("rareToggle").onclick = () => {
+    if (layout.rare) { rareOff(); return; }
+    const w = 12 * G(), h = 3 * G();
+    layout.rare = { x: snapG((1920 - w) / 2), y: snapG((1080 - h) / 2), w, h, side: $("rareSide").value };
+    sel = "rare"; showRare(); changed();
+  };
+  $("rareSide").onchange = () => { if (layout.rare) { layout.rare.side = $("rareSide").value; changed(); } };
   $("add").onclick = () => {
     const type = $("addType").value, m = AC_LAYOUT.MODULES[type];
     const w = Math.max(m.min[0], 20) * G(), h = Math.max(m.min[1], 8) * G();
@@ -613,6 +658,7 @@
     $("unown").value = layout.unown != null ? layout.unown : 0.5;
     $("unownVal").textContent = Number($("unown").value).toFixed(2);
     $("girl").value = layout.girl ? "1" : "0";
+    showRare();
   }
   $("scale").onchange = () => {
     // Keep everything on the new, bigger or smaller, grid.
@@ -751,6 +797,7 @@
   }
   $("votePoll").onclick = () => testVote(AC_LAYOUT.testVote("poll"));
   $("voteBet").onclick = () => testVote(AC_LAYOUT.testVote("bet"));
+  $("voteSwitch").onclick = () => testVote(AC_LAYOUT.testVote("switch"));
   $("voteOff").onclick = () => testVote(null);
   var SCR = [["scrX", "x"], ["scrY", "y"], ["scrW", "w"], ["scrH", "h"]];
   function showScreen() {
@@ -778,6 +825,7 @@
       else { b.x += d[0]; b.y += d[1]; }
       changed();
     } else if ((e.key === "Delete" || e.key === "Backspace") && sel !== "game") {
+      if (isFree(sel)) { rareOff(); return; }
       layout.panels.splice(sel, 1); sel = null; changed();
     }
   });
@@ -791,7 +839,7 @@
     if (!quiet) setTimeout(() => { $("status").dataset.keep = ""; }, 2500);
   }
   $("save").onclick = async () => {
-    const bad = ["game", ...layout.panels.map((_, i) => i)].filter(k => problems(k).length);
+    const bad = ["game", ...layout.panels.map((_, i) => i), ...(layout.rare ? ["rare"] : [])].filter(k => problems(k).length);
     try {
       const r = await fetch("/layout", { method: "POST", headers: { "Content-Type": "application/json", "X-Autocrystal": "editor" }, body: JSON.stringify(layout, null, 2) });
       if (!r.ok) throw new Error(await r.text());

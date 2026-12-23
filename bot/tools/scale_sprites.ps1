@@ -27,10 +27,11 @@ param(
     [int]$DiscordSize = 72,
     # The shiny channel's big sprite: a whole-number scale (sharp pixels)
     # and the see-through canvas it's centred on (Discord shows an embed's
-    # picture up to 400px wide; 360 lines it up with the message's 41-letter
-    # box - modules/data/discord_shiny.lua's BOX).
+    # picture up to 400px wide; 280 lines it up with the message's 28-letter
+    # box - modules/data/discord_shiny.lua's BOX. 360 until 2026-11-13, when
+    # the box shrank to fit phones).
     [int]$DiscordBigScale = 3,
-    [int]$DiscordBigWidth = 360
+    [int]$DiscordBigWidth = 280
 )
 
 # A GIF's canvas width, from its header.
@@ -102,7 +103,7 @@ if ($failed.Count -gt 0) { Write-Host ("Failed: " + ($failed -join ", ")) }
 
 # ...and the big one on top of the shiny channel's messages:
 #   -> data\sprites\animated_discord_big\{normal,shiny}\<dex>.gif - trimmed,
-#      3x (every pixel 3x3, sharp), centred on a 360px wide see-through
+#      3x (every pixel 3x3, sharp), centred on a 280px wide see-through
 #      canvas so it sits in the middle of the message. Kept when it's
 #      already this wide ($DiscordBigWidth) - delete the folder after changing the scale.
 $made = 0; $had = 0; $failed = New-Object System.Collections.Generic.List[string]
@@ -176,7 +177,7 @@ Write-Host ("Dark mode still sprites: made {0}, already had {1}, failed {2}." -f
 if ($failed.Count -gt 0) { Write-Host ("Failed: " + ($failed -join ", ")) }
 
 # ...and the shiny channel's spacer (modules/data/discord_shiny.lua): a
-# see-through 360 x 1 PNG ($DiscordBigWidth) as the second card's picture, so that card is as
+# see-through 280 x 1 PNG ($DiscordBigWidth) as the second card's picture, so that card is as
 # wide as the sprite's card above it.
 $spacer = Join-Path $SpriteDir "spacer_$DiscordBigWidth.png"
 if (-not (Test-Path -LiteralPath $spacer)) {

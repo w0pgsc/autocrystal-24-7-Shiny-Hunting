@@ -21,7 +21,7 @@ const GSC = (() => {
     "é": 0xea, "→": 0xeb, "▷": 0xec, "▶": 0xed, "▼": 0xee, "♂": 0xef, "¥": 0xf0,
     "×": 0xf1, "/": 0xf3, ",": 0xf4, "♀": 0xf5,
     "┌": 0x79, "─": 0x7a, "┐": 0x7b, "│": 0x7c, "└": 0x7d, "┘": 0x7e,
-    "%": 0x60,
+    "%": 0x60, "⁂": 0x67, "@": 0x68,
   });
   // A few the font doesn't have, spelled the game's way.
   const FALLBACK = { "É": "E", "è": "e", "ê": "e", "á": "a", "à": "a", "ó": "o", "ú": "u", "\"": "'", "…": "...", "#": "No." };
@@ -41,6 +41,20 @@ const GSC = (() => {
     "........",
   ];
   const PERCENT_TILE = Uint8Array.from(PERCENT.join("").split("").map(c => c === "#" ? 3 : 0));
+  // The shiny star - the game's own: the stats screen's "⁂" (pokecrystal
+  // gfx/stats/stats_tiles.png, tile 14, charmap $3f), in the text's colour.
+  // Put in $67, past the second text frame's $61-$66.
+  const SHINY_STAR = [
+    ".#......",
+    "###.....",
+    ".#....#.",
+    ".....###",
+    "......#.",
+    "...#....",
+    "..###...",
+    "...#....",
+  ];
+  const SHINY_STAR_TILE = Uint8Array.from(SHINY_STAR.join("").split("").map(c => c === "#" ? 3 : 0));
 
   // gfx/pokegear/town_map_palette_map.asm: the palette of tiles $00-$5f on
   // Pokegear screens, two tiles per byte (TownMapPals, low nybble first).
@@ -169,6 +183,10 @@ const GSC = (() => {
     frameTiles.forEach((t, i) => vram[0x79 + i] = t);
     vram[0x7f] = new Uint8Array(64);
     vram[0x60] = PERCENT_TILE;
+    vram[0x67] = SHINY_STAR_TILE;
+    // Viewer handles use a character missing from the game font.
+    vram[0x68] = Uint8Array.from([0x3c, 0x42, 0x9d, 0xa5, 0xa5, 0x9e, 0x40, 0x3e]
+      .flatMap(row => Array.from({length: 8}, (_, i) => row & (128 >> i) ? 3 : 0)));
     font.forEach((t, i) => vram[0x80 + i] = t);
     // A second text frame (one of the game's 9 frame styles) at $61-$66,
     // tiles the Pokegear leaves free: textbox(..., 0x61) draws with it.

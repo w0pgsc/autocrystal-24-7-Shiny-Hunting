@@ -39,7 +39,12 @@ function M.ensure(...)
         end
     end
     if #missing > 0 then
-        pcall(os.execute, "mkdir " .. table.concat(missing, " ") .. " 2>nul")
+        if package.config:sub(1, 1) == "/" then   -- (Linux, the stream VPS 2026-12-16)
+            for i, d in ipairs(missing) do missing[i] = d:gsub("\\", "/") end
+            pcall(os.execute, "mkdir -p " .. table.concat(missing, " ") .. " 2>/dev/null")
+        else
+            pcall(os.execute, "mkdir " .. table.concat(missing, " ") .. " 2>nul")
+        end
     end
 end
 

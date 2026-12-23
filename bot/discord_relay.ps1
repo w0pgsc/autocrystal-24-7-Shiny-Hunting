@@ -38,7 +38,24 @@ param(
     # The offline test only: a stand-in for Discord on this PC
     # (http://127.0.0.1:<port>/api/webhooks/<id>/<token>), used for every
     # channel. Anything else here is refused.
-    [string]$TestWebhookUrl = ""
+    [string]$TestWebhookUrl = "",
+
+    # The playthrough's messages as files: discord_<time>_<n>_<send|edit>_<channel>_<key>.json
+    # in this folder, sent in name order like a /send or /edit, then
+    # deleted. One Discord failed is tried again later (30 s, doubling, up to
+    # 10 min apart; a key's later files wait for it), given up after a day
+    # (renamed .failed). "": off.
+    [string]$SpoolDir = "",
+
+    # Self-healing for a run of years: every couple of
+    # seconds "<unix time> <pid> <version>" goes into this file, so the
+    # launcher sees a relay that died, hung or is an old version and starts a
+    # new one. "": none.
+    [string]$HeartbeatFile = "",
+    # Take the port over from another copy of this relay on it (an old version
+    # or a hung one): that one is stopped first - only a powershell running
+    # this same script on this same port.
+    [switch]$Takeover
 )
 
 function Write-Log([string]$Message) {
@@ -165,6 +182,55 @@ $Sent = @{}
 $SentOrder = New-Object System.Collections.Generic.List[string]
 $KeepSent = 50
 
+# ------------------------------------------------ the spool (see $SpoolDir)
+$SpoolRetry = @{}      # file name -> when it may be tried again
+$SpoolTries = @{}      # file name -> failed tries
+$SpoolMaxAge = 86400
+$SpoolStreamDelay = 20
+$SpoolDelayedChannels = @("shiny", "clips", "perfect")
+function Process-Spool {
+    if (-not $SpoolDir -or -not (Test-Path -LiteralPath $SpoolDir)) { return }
+    $files = @(Get-ChildItem -LiteralPath $SpoolDir -Filter "discord_*.json" -File -ErrorAction SilentlyContinue | Sort-Object Name)
+    if ($files.Count -eq 0) { return }
+    $blocked = @{}
+    foreach ($file in $files) {
+        $now = Get-Date
+        if ($file.Name -notmatch '^discord_\d+_\d+_(send|edit)_([a-z]{1,16})_([A-Za-z0-9_-]{1,40})\.json$') {
+            Write-Log "Spool: $($file.Name) isn't a message file - moved aside (.bad)."
+            Move-Item -LiteralPath $file.FullName -Destination ($file.FullName + ".bad") -Force -ErrorAction SilentlyContinue
+            continue
+        }
+        $action, $channel, $key = $Matches[1], $Matches[2], $Matches[3]
+        if ($blocked[$key]) { continue }
+        if ($SpoolDelayedChannels -contains $channel) {
+            $queued = [long]($file.Name -replace '^discord_(\d+)_.*$', '$1')
+            if ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -lt $queued + $SpoolStreamDelay) { $blocked[$key] = $true; continue }
+        }
+        if ($SpoolRetry.ContainsKey($file.Name) -and $now -lt $SpoolRetry[$file.Name]) { $blocked[$key] = $true; continue }
+        if (($now - $file.LastWriteTime).TotalSeconds -gt $SpoolMaxAge) {
+            Write-Log "Spool: gave up on $($file.Name) after a day of tries (renamed .failed)."
+            Move-Item -LiteralPath $file.FullName -Destination ($file.FullName + ".failed") -Force -ErrorAction SilentlyContinue
+            $SpoolRetry.Remove($file.Name); $SpoolTries.Remove($file.Name)
+            continue
+        }
+        $json = $null
+        try { $json = [System.IO.File]::ReadAllText($file.FullName, [System.Text.Encoding]::UTF8) } catch { $blocked[$key] = $true; continue }
+        $answer = Handle-Channel $action $channel $key $json
+        if ($answer -eq "failed") {
+            $n = 1 + [int]$SpoolTries[$file.Name]
+            $SpoolTries[$file.Name] = $n
+            $wait = [int][Math]::Min(600, 30 * [Math]::Pow(2, $n - 1))
+            $SpoolRetry[$file.Name] = $now.AddSeconds($wait)
+            $blocked[$key] = $true
+            Write-Log "Spool: $($file.Name) failed - trying again in $wait s."
+        } else {
+            Remove-Item -LiteralPath $file.FullName -Force -ErrorAction SilentlyContinue
+            $SpoolRetry.Remove($file.Name); $SpoolTries.Remove($file.Name)
+            Write-Log "Spool: $($file.Name) - $answer."
+        }
+    }
+}
+
 # A request to Discord: POST (a new message) or PATCH (an edit) with the
 # JSON and its files. Returns Discord's reply (the message, as JSON).
 # With files: they're listed as the message's attachments, which for an
@@ -209,6 +275,9 @@ function Handle-Channel([string]$action, [string]$channel, [string]$key, [string
     if (-not $webhook) { return "off: no webhook for the $channel channel" }
     $ok = if ($TestWebhookUrl) { $webhook -match $TestPattern } else { $webhook -match $WebhookPattern }
     if (-not $ok) { return "refused: the $channel channel's webhook isn't a Discord webhook URL" }
+    # (a /send with a key this relay already sent: done - a retry after a
+    # time-out never posts the same message twice; the daily log, 2026-11-20)
+    if ($action -eq "send" -and $Sent[$key]) { Write-Log ("Already sent the {0} message {1}." -f $channel, $key); return "sent" }
     $attachments = Resolve-Attachments $json
     $id = $Sent[$key]
     try {
@@ -234,15 +303,86 @@ function Handle-Channel([string]$action, [string]$channel, [string]$key, [string
         return "sent"
     } catch {
         Write-Log "Failed to send the $channel message ${key}: $_"
+        # (a new message whose answer was lost - a time-out, a dropped
+        # connection, a 5xx: Discord may have posted it; never sent again, or
+        # a shiny's ping could come twice. An edit is safe to try again.)
+        $e = $_.Exception; $unsure = $false
+        while ($e) { if ($e -is [System.Threading.Tasks.TaskCanceledException] -or $e -is [System.IO.IOException]) { $unsure = $true }; $e = $e.InnerException }
+        # (502/503/504: Discord's front door turned it away - it never got
+        # to post it, so it's tried again; a shiny's message was dropped on
+        # a 503 instead - the outage test, 2026-12-11. A 500 stays unsure.)
+        if (-not ($action -eq "edit" -and $id) -and ($unsure -or "$_" -match 'HTTP 500')) {
+            return "unknown: it may have gone out - not sent again"
+        }
+        # (an edit of a message that was deleted in Discord - "Unknown
+        # Message", 10008: nothing to edit, ever; it was tried for a day,
+        # 2026-12-18, a test shiny's post deleted in the channel)
+        if ($action -eq "edit" -and "$_" -match '"code":\s*10008') {
+            return "dropped: the message was deleted in Discord"
+        }
         return "failed"
     }
 }
 
+
+# ---------------------------------------------- self-healing (see $HeartbeatFile)
+$RelayVersion = 2
+$script:lastBeat = [DateTime]::MinValue
+function Write-Heartbeat {
+    if (-not $HeartbeatFile) { return }
+    if (((Get-Date) - $script:lastBeat).TotalSeconds -lt 2) { return }
+    $script:lastBeat = Get-Date
+    # Written over the last beat in place, shared both ways: the launcher's
+    # read is never refused and never finds the file empty (see the overlay
+    # relay's Write-Heartbeat - a working relay restarted, 2026-12-03).
+    $bytes = [System.Text.Encoding]::ASCII.GetBytes(("{0} {1} {2}" -f [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(), $PID, $RelayVersion))
+    $fs = $null
+    try {
+        $fs = New-Object System.IO.FileStream($HeartbeatFile, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+        $fs.Write($bytes, 0, $bytes.Length)
+        $fs.SetLength($bytes.Length)
+    } catch {} finally { if ($fs) { $fs.Dispose() } }
+}
+# (Linux, the stream VPS 2026-12-16: EmuHawk runs as "mono EmuHawk.exe" and
+# there's no Win32_Process - the process found once by its command line,
+# then watched by its /proc entry; Windows unchanged)
+$script:watchPid = $null
+function Test-ProcessRunning([string]$Name) {
+    if (-not $IsLinux) { return [bool](Get-Process -Name $Name -ErrorAction SilentlyContinue) }
+    if ($script:watchPid -and (Test-Path "/proc/$($script:watchPid)")) { return $true }
+    $found = @(& pgrep -f "$Name.exe" 2>$null)
+    if ($found.Count -gt 0) { $script:watchPid = $found[0]; return $true }
+    return $false
+}
+function Get-OtherRelays([string]$Me) {
+    if (-not $IsLinux) {
+        return @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like "*$Me*" -and $_.CommandLine -match "-ListenPort\s+$ListenPort(\s|$)" })
+    }
+    return @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID -and $_.CommandLine -and $_.CommandLine -like "*$Me*" -and $_.CommandLine -match "-ListenPort\s+$ListenPort(\s|$)" } |
+        ForEach-Object { [pscustomobject]@{ ProcessId = $_.Id; CommandLine = $_.CommandLine } })
+}
+function Invoke-Takeover {
+    if (-not $Takeover) { return }
+    $me = Split-Path -Leaf $PSCommandPath
+    $others = Get-OtherRelays $me
+    foreach ($o in $others) {
+        Write-Log "Taking over port $ListenPort - stopping the relay before me (pid $($o.ProcessId))."
+        try { Stop-Process -Id $o.ProcessId -Force -ErrorAction Stop } catch { Write-Log "Couldn't stop pid $($o.ProcessId): $_" }
+    }
+    if ($others.Count -gt 0) { Start-Sleep -Milliseconds 800 }
+}
+
+Invoke-Takeover
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://127.0.0.1:$ListenPort/")
-$listener.Start()
+# (a relay already on the port - BizHawk not restarted: this one ends
+# before it says "running", so the launcher never takes it for one that
+# reads the spool; review, 2026-11-20)
+try { $listener.Start() } catch { Write-Log "Port $ListenPort is taken (another relay is running) - this one ends: $_"; exit 1 }
 
-Write-Log "Discord relay running on http://127.0.0.1:$ListenPort/ (only reachable from this PC)."
+# ("(spool" on this line: the launcher reads it to know this relay takes files)
+Write-Log ("Discord relay running on http://127.0.0.1:$ListenPort/ (only reachable from this PC)" + $(if ($SpoolDir) { " (spool: $SpoolDir)." } else { "." }))
 Write-Log "Leave this window open while using the shiny-hunting bot."
 $startupWebhook = Get-WebhookUrl
 $shinyWebhook = Get-ChannelWebhook "shiny"
@@ -264,8 +404,12 @@ Write-Log ""
 # checks get to run.
 function Wait-ForRequest {
     $pending = $listener.BeginGetContext($null, $null)
-    while (-not $pending.AsyncWaitHandle.WaitOne(2000)) {
-        if ($ExitWhenProcessGone -and -not (Get-Process -Name $ExitWhenProcessGone -ErrorAction SilentlyContinue)) {
+    # (every half second: the spool's files, then the quit checks)
+    Write-Heartbeat
+    while (-not $pending.AsyncWaitHandle.WaitOne(500)) {
+        Write-Heartbeat
+        try { Process-Spool } catch { Write-Log "Spool: $_" }
+        if ($ExitWhenProcessGone -and -not (Test-ProcessRunning $ExitWhenProcessGone)) {
             $script:exitReason = "$ExitWhenProcessGone has closed"
             return $null
         }

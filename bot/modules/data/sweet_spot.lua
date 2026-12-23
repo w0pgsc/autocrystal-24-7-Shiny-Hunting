@@ -25,9 +25,14 @@
 -- tested offline.
 
 local M = {}
+-- (long thinking lets frames pass - no stutter at 1x; data/frame_budget.lua)
+local okBudget, Budget = pcall(require, "data.frame_budget")
+if not okBudget then Budget = {check = function() end} end
+local scores, scoreCount = {}, 0
 local D, Fighter
 
 function M.setup(battleData, fighter)
+    scores, scoreCount = {}, 0
     D, Fighter = battleData, fighter
 end
 
@@ -89,6 +94,7 @@ function M.band(mon, targets)
     local function cover(me)
         local yes, all = 0, 0
         for _, t in ipairs(targets) do
+            Budget.check()
             for l = t.low, t.high do
                 local w = can_weaken(me, M.at_level(t.species, l, 0, 0, 0, 0))
                 if w ~= nil then all = all + 1; if w then yes = yes + 1 end end
@@ -98,6 +104,7 @@ function M.band(mon, targets)
     end
     local out = {}
     for L = start, 100 do
+        Budget.check()
         local me = me_at(L)
         local fast, slow = true, nil
         for _, t in ipairs(targets) do
@@ -107,9 +114,30 @@ function M.band(mon, targets)
         if fast then out.low = L; break end
     end
     out.train = out.low or start
+    if Budget.profile then cover = Budget.profile("cover", cover) end
     out.coverNow = cover(me_at(start))
-    out.cover = cover(me_at(out.train))
+    out.cover = out.train == start and out.coverNow or cover(me_at(out.train))
     return out
+end
+
+-- The trapper's level: the first one, from its own,
+-- at which mon outspeeds every one of targets at its highest level with the
+-- best Speed DV. Mean Look has to come first: the game checks for running
+-- away before the wild one's move - first thing in the turn when it's the
+-- faster. nil: never by Lv 100 (its species as it is - an evolution on the
+-- way only makes it faster).
+function M.outspeed_level(mon, targets)
+    local spdDv = mon.dvs and (mon.dvs[2] >> 4) or 0
+    for L = math.max(1, mon.level or 1), 100 do
+        Budget.check()
+        local me = M.at_level(mon.species, L, 0, 0, spdDv, 0)
+        local ok = true
+        for _, t in ipairs(targets) do
+            if me.spd <= M.at_level(t.species, t.high, 15, 15, 15, 15).spd then ok = false; break end
+        end
+        if ok then return L end
+    end
+    return nil
 end
 
 -- What mon can weaken safely at level L (its level now if nil): a set of
@@ -119,6 +147,7 @@ function M.covers(mon, targets, L)
     local me = M.at_level(mon.species, L, mon.dvs[1] >> 4, mon.dvs[1] & 15, mon.dvs[2] >> 4, mon.dvs[2] & 15, moves_by(mon, L))
     local set, n = {}, 0
     for _, t in ipairs(targets) do
+        Budget.check()
         for l = t.low, t.high do
             if can_weaken(me, M.at_level(t.species, l, 0, 0, 0, 0)) then set[t.species .. ":" .. l] = true; n = n + 1 end
         end
@@ -148,10 +177,12 @@ local function weaken_hits(me, them)
 end
 M.weaken_hits = weaken_hits
 function M.second_value(mon, main, targets, L)
+    Budget.check()
     L = L or mon.level or 1
     local me = M.at_level(mon.species, L, mon.dvs[1] >> 4, mon.dvs[1] & 15, mon.dvs[2] >> 4, mon.dvs[2] & 15, moves_by(mon, L))
     local v, gain = 0, 0
     for _, t in ipairs(targets) do
+        Budget.check()
         for l = t.low, t.high do
             if not main[t.species .. ":" .. l] then
                 local h = weaken_hits(me, M.at_level(t.species, l, 0, 0, 0, 0))
@@ -167,7 +198,7 @@ local function next_evolution_level(sp)
     end
     return nil
 end
-function M.second_score(mon, main, targets)
+local function second_score(mon, main, targets)
     local from = mon.level or 1
     local to = math.min(100, from + M.SECOND_MAX_UP)
     local evo = next_evolution_level(mon.species)
@@ -191,6 +222,34 @@ function M.second_score(mon, main, targets)
     end
     local b = D.species[mon.species][1]
     return best + (b[1] + b[3] + b[6]) / 1000, bestL, bestGain
+end
+
+-- The hourly team refresh can reuse this simulation even when HP, EXP
+-- or box slots change. Only coverage inside the target ranges is read.
+function M.second_score(mon, main, targets)
+    local parts = {mon.species, mon.level or 1, mon.dvs[1], mon.dvs[2],
+        M.FAST_HITS, M.SECOND_MAX_UP, M.SECOND_TOLERANCE, Fighter.CATCH_HP or 0.4,
+        table.concat(mon.moves or {}, ",")}
+    local badges = {}
+    for typ, boosted in pairs(Fighter.badgeTypes or {}) do
+        if boosted then badges[#badges + 1] = typ end
+    end
+    table.sort(badges)
+    parts[#parts + 1] = Fighter.badgeTypes and table.concat(badges, ",") or "all"
+    for _, t in ipairs(targets) do
+        parts[#parts + 1] = table.concat({t.species, t.low, t.high}, ":")
+        for l = t.low, t.high do
+            parts[#parts + 1] = main[t.species .. ":" .. l] and "1" or "0"
+        end
+    end
+    local key = table.concat(parts, "|")
+    local hit = scores[key]
+    if not hit then
+        hit = table.pack(second_score(mon, main, targets))
+        if scoreCount >= 256 then scores, scoreCount = {}, 0 end
+        scores[key], scoreCount = hit, scoreCount + 1
+    end
+    return table.unpack(hit, 1, hit.n)
 end
 
 -- A wild one's moves at level L: its level-up moves up to L, the newest
@@ -219,6 +278,7 @@ function M.catcher_risk(mon, targets, acc)
     local me = M.at_level(mon.species, L, mon.dvs[1] >> 4, mon.dvs[1] & 15, mon.dvs[2] >> 4, mon.dvs[2] & 15, moves_by(mon, L))
     local sum, n, worst, worstShare = 0, 0, nil, -1
     for _, t in ipairs(targets) do
+        Budget.check()
         for l = t.low, t.high do
             local moves = M.wild_moves(t.species, l)
             local them = M.at_level(t.species, l, 8, 8, 8, 8, moves)
@@ -238,17 +298,39 @@ end
 -- {{species, low, high}, ...}. need: {[species] = true}.
 function M.targets(section, need)
     local lv = {}
+    local function note(sp, l)
+        if need[sp] and l then
+            local e = lv[sp] or {species = sp, low = l, high = l}
+            e.low, e.high = math.min(e.low, l), math.max(e.high, l)
+            lv[sp] = e
+        end
+    end
     for _, mp in ipairs(section.maps) do
         for _, tbl in ipairs({D.wild_grass[mp] or {}}) do
             for _, time in ipairs({"morn", "day", "nite"}) do
-                for _, slot in ipairs(tbl[time] or {}) do
-                    local l, sp = slot[1], slot[2]
-                    if need[sp] then
-                        local e = lv[sp] or {species = sp, low = l, high = l}
-                        e.low, e.high = math.min(e.low, l), math.max(e.high, l)
-                        lv[sp] = e
-                    end
+                for _, slot in ipairs(tbl[time] or {}) do note(slot[2], slot[1]) end
+            end
+        end
+    end
+    -- (the rod's and the trees' too - Lv 10 on the Old Rod and in the trees,
+    -- the swarm's Lv 5 Qwilfish: the catcher has to weaken those as well -
+    -- data/goals.lua spots, 2026-11-14)
+    local m = section.methods or {}
+    if m.fish and section.rod and D.wild_fish and D.fish_maps then
+        for _, mp in ipairs(section.fishMaps or section.maps) do
+            local grp = D.fish_maps[mp]
+            for _, tab in ipairs({grp and D.wild_fish[grp] or false, grp and D.wild_fish_swarm and D.wild_fish_swarm[grp] or false}) do
+                for _, time in ipairs({"morn", "day", "nite"}) do
+                    for _, r in ipairs(tab and tab[section.rod] and tab[section.rod][time] or {}) do note(r[2], r[3]) end
                 end
+            end
+        end
+    end
+    if m.headbutt and D.wild_tree and D.tree_maps then
+        for _, mp in ipairs(section.treeMaps or section.maps) do
+            local tab = D.tree_maps[mp] and D.wild_tree[D.tree_maps[mp]]
+            for _, k in ipairs({"common", "rare"}) do
+                for _, r in ipairs(tab and tab[k] or {}) do note(r[2], r[3]) end
             end
         end
     end

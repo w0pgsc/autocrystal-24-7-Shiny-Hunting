@@ -15,16 +15,17 @@ import readme_to_discord as R2D
 
 REPO = "w0pgsc/autocrystal-Shiny-Hunting-Toolkit"
 GH = r"C:\Program Files\GitHub CLI\gh.exe"
-SPACER = os.path.join(HERE, "..", "bot", "data", "sprites", "spacer_360.png")
-hooks = dict(l.strip().split("=", 1) for l in open(os.path.join(HERE, "webhooks.txt"), encoding="utf-8") if "=" in l)
-state = json.load(open(os.path.join(HERE, "server_state.json"), encoding="utf-8"))
+SPACER = os.path.join(HERE, "..", "bot", "data", "sprites", "spacer_280.png")
+FILES = HERE if "daily-test" in sys.argv else os.path.join(HERE, "live")
+hooks = dict(l.strip().split("=", 1) for l in open(os.path.join(FILES, "webhooks.txt"), encoding="utf-8") if "=" in l)
+state = json.load(open(os.path.join(FILES, "state.json" if FILES != HERE else "server_state.json"), encoding="utf-8"))
 
-# ---- the box, as the shiny card draws it (37 letters wide) -----------------
+# ---- the box, as the shiny card draws it -----------------------
 ESC = "\u001b"
 COL = {"grey": "30", "red": "31", "green": "32", "yellow": "33", "blue": "34", "pink": "35", "cyan": "36", "white": "37"}
 c = lambda col, s: "%s[%sm%s%s[0m" % (ESC, COL[col], s, ESC)
 vis = lambda s: len(re.sub(ESC + r"\[[\d;]*m", "", s))
-BOX = 35
+BOX = 26
 def rule(l, title, r):
     if not title: return c("grey", l + "─" * BOX + r)
     return c("grey", l + "─ ") + c("white", title) + c("grey", " " + "─" * (BOX - len(title) - 3) + r)
@@ -35,6 +36,7 @@ def boxed(sections):
         out.append(rule("┌" if i == 0 else "├", title, "┐" if i == 0 else "┤"))
         for r in rows: out.append(c("grey", "│") + " " + r + " " * max(0, BOX - 1 - vis(r)) + c("grey", "│"))
     out.append(rule("└", None, "┘"))
+    assert all(vis(l) == BOX + 2 for l in out), "a row is wider than the box"
     return "```ansi\n" + "\n".join(out) + "\n```"
 def lr(label, value, col=None):
     return label + " " * max(1, BOX - 2 - len(label) - len(value)) + (c(col, value) if col else value)
@@ -98,28 +100,28 @@ def daily_test(icon="teddy"):
     # its rare-event lines: almost shiny, four of a kind, DV records, streaks)
     now = datetime.datetime.now()
     day = [lr("ENCOUNTERS", "4,812"), lr("SHINIES", "1 · GASTLY", "yellow"),
-           lr("NEAR MISSES", "2", "cyan"), lr("PERFECT / 0-0-0-0 DVS", "0"),
+           lr("NEAR MISSES", "2", "cyan"), lr("PERFECT · 0/0/0/0", "0"),
            lr("FOUR OF A KIND", "1"), lr("LONGEST STREAK", "9 PIDGEY"),
            lr("BEST DVS", "56/60 HOOTHOOT"), lr("WORST DVS", "3/60 ZUBAT"),
            lr("MONEY FROM JOEY", "+¥3,200", "green"), lr("EXP FROM JOEY", "+2,400", "green"),
            lr("HOURS HUNTED", "24.0")]
-    rare = [c("cyan", "ALMOST SHINY") + "  SENTRET 3/10/10/10",
-            c("cyan", "ALMOST SHINY") + "  RATTATA 12/10/10/10",
-            c("yellow", "FOUR OF A KIND") + "  GEODUDE 7/7/7/7",
-            "  " + c("grey", "1 IN 4,681"),
-            c("yellow", "9 PIDGEY IN A ROW") + "  " + c("grey", "1 IN 2,300")]
-    tot = [lr("TOTAL ENCOUNTERS", "72,502"), lr("TOTAL SHINIES", "9"), lr("UNIQUE SHINIES", "7"),
-           lr("SINCE LAST SHINY", "8,424", "yellow"), c("grey", "36% OF HUNTS GO THIS LONG")]
+    # (each moment on two lines: the name, then what it was - one line didn't fit 28)
+    rare = [c("cyan", "ALMOST SHINY"), "  SENTRET 3/10/10/10",
+            c("cyan", "ALMOST SHINY"), "  RATTATA 12/10/10/10",
+            c("yellow", "FOUR OF A KIND"), "  GEODUDE 7/7/7/7", "  " + c("grey", "1 IN 4,681"),
+            c("yellow", "9 PIDGEY IN A ROW"), "  " + c("grey", "1 IN 2,300")]
+    tot = [lr("ENCOUNTERS", "72,502"), lr("TOTAL SHINIES", "9"), lr("UNIQUE SHINIES", "7"),
+           lr("SINCE LAST SHINY", "8,424", "yellow"), c("grey", "36% OF HUNTS RUN LONGER")]
     stamp = now.astimezone().isoformat(timespec="seconds")
-    pic = {"teddy": "daily_teddy_360.gif", "ball": "daily_ball_360.gif"}[icon]
+    pic = {"teddy": "daily_teddy_280.gif", "ball": "daily_ball_280.gif"}[icon]
     body = {"embeds": [
         {"color": 0x8BC34A, "author": {"name": "📊 Daily log · %s" % now.strftime("%a %d %b %Y")},
          "image": {"url": "attachment://daily_icon.gif"}},
         {"color": 0x8BC34A, "description": boxed([("LAST 24 HOURS", day), ("RARE MOMENTS", rare), ("ALL TIME", tot)]),
-         "image": {"url": "attachment://spacer_360.png"},
-         "footer": {"text": "autocrystal · TEST daily log (%s) - placeholder numbers" % icon}, "timestamp": stamp}]}
+         "image": {"url": "attachment://spacer_280.png"},
+         "footer": {"text": "TEST · placeholder data"}, "timestamp": stamp}]}
     files = [("daily_icon.gif", open(os.path.join(HERE, "art", pic), "rb").read()),
-             ("spacer_360.png", open(SPACER, "rb").read())]
+             ("spacer_280.png", open(SPACER, "rb").read())]
     post("daily-log", body, files)
 
 

@@ -21,6 +21,9 @@
 -- fakes in tests.
 
 local M = {}
+-- (long thinking lets frames pass - no stutter at 1x; data/frame_budget.lua)
+local okBudget, Budget = pcall(require, "data.frame_budget")
+if not okBudget then Budget = {check = function() end} end
 
 local State
 local charmap = {}
@@ -34,7 +37,9 @@ local BOX_LENGTH, MONS_PER_BOX, BOXMON = 0x450, 20, 32
 local EGG = 0xFD
 
 -- SRAM offset of a box: bank * $2000 + (address - $A000).
+-- (Gold/Silver: sBox at $AD6C, the box banks as in Crystal - pokegold ram/sram.asm)
 local CUR_BOX = 1 * 0x2000 + (0xAD10 - 0xA000)
+local CUR_BOX_GS = 1 * 0x2000 + (0xAD6C - 0xA000)
 local function box_offset(n)   -- n = 1..14
     if n <= 7 then return 2 * 0x2000 + (n - 1) * BOX_LENGTH end
     return 3 * 0x2000 + (n - 8) * BOX_LENGTH
@@ -104,6 +109,33 @@ end
 
 local function valid_species(sp) return sp ~= nil and sp >= 1 and sp <= 251 end
 
+-- The party for the overlay's team card: {{species, level, nick, shiny}, ...}
+-- - really shiny, by the DVs. One read of the whole block: byte by byte is
+-- ~300 calls into BizHawk, too many for a frame on the stream (2026-12-22).
+-- nil: it doesn't read like a party (the title screen, a new game).
+function M.party_brief()
+    local rd
+    local bulk = memory and memory.read_bytes_as_binary_string
+    if bulk and not State.gs_where then
+        local ok, s = pcall(bulk, A.partyCount - 0xC000, A.partyNicknames + 66 - A.partyCount, "WRAM")
+        if ok and type(s) == "string" then rd = function(a) return s:byte(a - A.partyCount + 1) or 0 end end
+    end
+    rd = rd or State.read8
+    local n = rd(A.partyCount)
+    if n < 1 or n > 6 then return nil end
+    local out = {}
+    for i = 1, n do
+        local base = A.party + (i - 1) * A.partyLen
+        local species, level, d1, d2 = rd(base), rd(base + 31), rd(base + 21), rd(base + 22)
+        if not valid_species(species) or level < 1 or level > 100 then return nil end
+        if rd(A.partySpecies + i - 1) ~= EGG then
+            out[#out + 1] = {species = species, level = level, nick = name_from(rd, A.partyNicknames + (i - 1) * 11),
+                shiny = d2 == 0xAA and d1 % 16 == 10 and (d1 // 16) % 4 >= 2}
+        end
+    end
+    return out
+end
+
 -- The party: {{key = "party:1", slot = 1, species, level, moves, shiny,
 -- hp, maxhp, status, egg, nickname, ...}, ...}
 function M.party()
@@ -127,28 +159,125 @@ end
 
 -- Box n (1-14): its mons, or nil and why if it doesn't read right (a new
 -- game's boxes before the first save can hold anything).
+M.BOX_BYTES = 1 + MONS_PER_BOX + 1 + MONS_PER_BOX * BOXMON + 2 * MONS_PER_BOX * 11
+-- (a box unchanged since its last read - BizHawk's hash of its bytes, one
+-- cheap call - comes from the last read: the 14 boxes' full reads every
+-- 10-20 s of the hunt's planning stood the player still on the stream,
+-- 2026-12-19. Copies, so a caller's changes never reach the kept one.)
+local boxKept = {}
+local function copy_mon(m)
+    -- Box records have just three mutable arrays. Keep copies private
+    -- without walking every field with pairs on every cache hit.
+    return {species=m.species, item=m.item, otId=m.otId, exp=m.exp,
+        moves={table.unpack(m.moves)}, pp={table.unpack(m.pp)}, dvs={m.dvs[1], m.dvs[2]},
+        happiness=m.happiness, level=m.level, statExp=m.statExp, caught=m.caught,
+        shiny=m.shiny, realShiny=m.realShiny, fp=m.fp, egg=m.egg, nickname=m.nickname,
+        key=m.key, where=m.where, box=m.box, slot=m.slot}
+end
+local box_read
 function M.box(n)
+    Budget.check()
     local cur = State.read8(A.curBox) + 1
-    local off = (n == cur) and CUR_BOX or box_offset(n)
-    local rs = M.readSram
+    local off = (n == cur) and (State.gs_where and CUR_BOX_GS or CUR_BOX) or box_offset(n)
+    local hash
+    if M.sramDomain and memory and memory.hash_region ~= nil then
+        local okH, h = pcall(memory.hash_region, off, M.BOX_BYTES, M.sramDomain)
+        if okH and type(h) == "string" then hash = h .. "|" .. off end
+    end
+    local kept = boxKept[n]
+    if hash and kept and kept.hash == hash then
+        local out = {}
+        for i, m in ipairs(kept.list) do out[i] = copy_mon(m) end
+        return out
+    end
+    local list, why, raw = box_read(n, off, kept)
+    if hash and list then
+        local k = {}
+        for i, m in ipairs(list) do k[i] = copy_mon(m) end
+        boxKept[n] = {hash = hash, list = k, raw = raw}
+    else
+        boxKept[n] = nil
+    end
+    return list, why
+end
+box_read = function(n, off, kept)
+    local rs, raw = M.readSram
+    if M.sramDomain and memory and memory.read_bytes_as_binary_string then
+        local ok, bytes = pcall(memory.read_bytes_as_binary_string, off, M.BOX_BYTES, M.sramDomain)
+        if ok and type(bytes) == "string" and #bytes == M.BOX_BYTES then
+            raw = bytes
+            rs = function(o) return bytes:byte(o - off + 1) end
+        end
+    end
+    -- (the whole box in one read when BizHawk can - each memory.readbyte is a
+    -- call into the emulator, ~1,100 a box: team picks read all 14, 2026-11-20)
+    if not raw and M.sramDomain and memory and memory.read_bytes_as_array ~= nil then
+        local okB, bytes = pcall(memory.read_bytes_as_array, off, M.BOX_BYTES, M.sramDomain)
+        if okB and type(bytes) == "table" then
+            local base = bytes[0] ~= nil and 0 or 1      -- (0- or 1-based, either way)
+            local plain = M.readSram
+            rs = function(o)
+                local v = bytes[o - off + base]
+                if v == nil then return plain(o) end
+                return v
+            end
+        end
+    end
     local count = rs(off)
     if count > MONS_PER_BOX then return nil, "count " .. count end
     if count > 0 and rs(off + 1 + count) ~= 0xFF then return nil, "species list not ended" end
     local out = {}
     for i = 1, count do
+        Budget.check()
         local sp = rs(off + i)
         local base = off + 1 + MONS_PER_BOX + 1 + (i - 1) * BOXMON
+        local nick = off + 1 + MONS_PER_BOX + 1 + MONS_PER_BOX * BOXMON + MONS_PER_BOX * 11 + (i - 1) * 11
+        -- A catch usually appends one slot. Compare every byte we decode
+        -- so a rename, move change or PC swap still invalidates that slot.
+        local old = kept and kept.raw
+        local function same(at, len)
+            return raw:sub(at - off + 1, at - off + len) == old:sub(at - off + 1, at - off + len)
+        end
+        local prior = old and kept.list[i]
+        if raw and prior and prior.slot == i and old:byte(i + 1) == sp
+            and same(base, BOXMON) and same(nick, 11) then
+            out[#out + 1] = copy_mon(prior)
+            goto next_slot
+        end
         local m = mon_from(function(k) return rs(base + k) end)
         if sp ~= m.species and sp ~= EGG then return nil, "species list doesn't match slot " .. i end
         m.egg = sp == EGG
-        m.nickname = name_from(rs, off + 1 + MONS_PER_BOX + 1 + MONS_PER_BOX * BOXMON + MONS_PER_BOX * 11 + (i - 1) * 11)
+        m.nickname = name_from(rs, nick)
         m.key, m.where, m.box, m.slot = "box:" .. n .. ":" .. i, "box", n, i
         if valid_species(m.species) then out[#out + 1] = m end
+        ::next_slot::
     end
-    return out
+    return out, nil, raw
+end
+
+-- Only the active box can change on a catch. Match the cache in M.box.
+function M.battle_stamp()
+    if State.gs_where then return true end
+    if not (memory and memory.hash_region and M.sramDomain) then return nil end
+    local hash = memory.hash_region(CUR_BOX, M.BOX_BYTES, M.sramDomain)
+    if type(hash) == "string" then return M.current_box() .. "|" .. hash end
 end
 
 function M.current_box() return State.read8(A.curBox) + 1 end
+-- The current box's count as the game keeps it (sBoxCount - what it checks
+-- before it takes a ball), nil when it doesn't read right.
+function M.box_count()
+    local ok, c = pcall(M.readSram, State.gs_where and CUR_BOX_GS or CUR_BOX)
+    if not ok or type(c) ~= "number" or c > MONS_PER_BOX then return nil end
+    return c
+end
+-- Only these two counts can grow during a wild battle. Avoid decoding
+-- fourteen boxes in the catch callback.
+function M.catch_counts()
+    local party, box = State.read8(A.partyCount), M.box_count()
+    if party <= 6 and box then return party + box, party == 6 and box == 20 end
+end
+
 function M.player_id() return State.read8(A.playerId) * 256 + State.read8(A.playerId + 1) end
 
 -- Everything owned (party, then boxes 1-14), and a list of boxes that
@@ -161,6 +290,7 @@ function M.all()
         if list then for _, m in ipairs(list) do out[#out + 1] = m end
         else bad[#bad + 1] = n .. " (" .. why .. ")" end
     end
+    Budget.check()      -- (what's done with them next starts with a look at the clock)
     return out, bad
 end
 

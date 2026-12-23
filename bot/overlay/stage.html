@@ -39,9 +39,12 @@
   const pass = new URLSearchParams({ demo: "1" });
   for (const k of ["mode", "hour", "daylen", "event", "band", "debug", "rainalpha"]) if (p.has(k)) pass.set(k, p.get(k));
   document.getElementById("scene").src = "scene.html" + (p.get("live") === "1" ? "" : "?" + pass);
+  // Stretched to fill the whole window, both ways.
+  // ?fit=1: the old way - scaled to fit, the 16:9 shape kept.
   const fit = () => {
-    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
-    document.getElementById("stage").style.transform = `scale(${s})`;
+    const sx = innerWidth / 1920, sy = innerHeight / 1080;
+    const s = Math.min(sx, sy);
+    document.getElementById("stage").style.transform = p.get("fit") === "1" ? `scale(${s})` : `scale(${sx}, ${sy})`;
   };
   addEventListener("resize", fit);
   fit();

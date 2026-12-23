@@ -82,24 +82,25 @@ const AC_LAYOUT = {
         row: { label: "Shinies", min: [8, 10], def: (w, h) => ({ x: 2, y: 2, w: w - 4, h: 10 }) },
       },
       // slot: tiles each shiny gets across. Narrower, more of them.
-      // card: the recent shinies take turns with the shiny history, this
-      // many seconds each - 0: no turns.
+      // card: the recent shinies take turns with TARGETS VS THE ODDS (the
+      // shiny history until 2026-11-13), this many seconds each - 0: no
+      // turns.
       opts: { slot: { label: "Slot width", min: 7, max: 16, def: 12, unit: "tiles" },
-        card: { label: "Card turns (+ history)", min: 0, max: 120, def: 0, unit: "s" } },
+        card: { label: "Card turns (+ targets)", min: 0, max: 120, def: 0, unit: "s" } },
     },
     wild: {
       areas: {},
       // card: the encounter table takes turns with the luck board (most over
       // the odds) and the most met, this many seconds each - 0: the table
       // always.
-      opts: { card: { label: "Card turns (+ luck, most met)", min: 0, max: 120, def: 0, unit: "s" } },
+      opts: { card: { label: "Card turns (+ most met)", min: 0, max: 120, def: 0, unit: "s" } },
     },
     info: {
       areas: {},
       // card: the numbers on the right take turns with the wild table, the
       // luck board and the most met, this many seconds each - 0: no turns,
       // the numbers always.
-      opts: { card: { label: "Card turns (+ table, luck, most met)", min: 0, max: 120, def: 0, unit: "s" } },
+      opts: { card: { label: "Card turns (+ table, most met)", min: 0, max: 120, def: 0, unit: "s" } },
     },
   },
   // An area of panel p (w x h tiles): its saved place, kept inside the panel
@@ -164,8 +165,11 @@ const AC_LAYOUT = {
   },
   // A sample poll or bet (the editor's Test buttons, scene.html?vote=poll):
   // made-up votes come in for 40 seconds, then the result (scene.html).
+  // "switch": the chat's vote to move the hunt on - 5 made-up votes within
+  // 30 seconds, "passed", then where to.
   testVote(kind) {
     const now = Math.floor(Date.now() / 1000);
+    if (kind === "switch") return { id: "test-" + now, test: true, kind: "switch", need: 5, command: "!switchlocation", place: "SPROUT TOWER", started: now, ends: now + 40 };
     return kind === "bet"
       ? { id: "test-" + now, test: true, kind: "bet", question: "SHINY IN 1H?", options: ["YES", "NO"], pot: 3150, started: now, ends: now + 40 }
       : { id: "test-" + now, test: true, kind: "poll", question: "NEXT SPOT?", options: ["DARK CAVE", "ROUTE 32", "UNION CAVE"], started: now, ends: now + 40 };
@@ -187,7 +191,10 @@ const AC_LAYOUT = {
 
   // layout.json if there is one, else the default. file: another layout
   // next to it to show instead.
-  async load(file) {
+  // (orNull: null when it can't be read - the page's layout check keeps what
+  // it has then; the relay restarting with the bot drew the DEFAULT layout
+  // for a moment on the stream, 2026-12-18)
+  async load(file, orNull) {
     const name = file && /^[\w.-]+\.json$/.test(file) ? file : "layout.json";
     try {
       const r = await fetch(name, { cache: "no-store" });
@@ -196,6 +203,6 @@ const AC_LAYOUT = {
         if (l && Array.isArray(l.panels) && l.game) return l;
       }
     } catch (e) { /* none saved yet */ }
-    return this.copy(this.DEFAULT);
+    return orNull ? null : this.copy(this.DEFAULT);
   },
 };

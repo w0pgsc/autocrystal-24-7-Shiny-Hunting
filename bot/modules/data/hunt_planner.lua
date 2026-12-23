@@ -28,6 +28,9 @@
 -- Plain functions on tables, tested offline (walker/test_hunt.lua).
 
 local M = {}
+-- (long thinking lets frames pass - no stutter at 1x; data/frame_budget.lua)
+local okBudget, Budget = pcall(require, "data.frame_budget")
+if not okBudget then Budget = {check = function() end} end
 
 M.HOURS = {morn = 6, day = 8, nite = 10}
 M.TIMES = {"morn", "day", "nite"}
@@ -51,8 +54,25 @@ M.OWN_FIRST = true
 -- match it).
 M.MEASURED = {SPROUT_TOWER_2F = 42, SPROUT_TOWER_3F = 42}
 
--- Seconds of game time per encounter on a map with this encounter rate (% of steps).
-function M.secs(rate, map) return (map and M.MEASURED[map]) or (M.BATTLE_SECS + M.WALK_SECS / (rate or 10)) end
+-- Fishing and Headbutt (2026-11-14): rate is the % of casts / Headbutts
+-- that meet one, and a try takes ATTEMPT_SECS - a guess until measured on
+-- the dev logs (a cast: SELECT, the line, "Not even a nibble!"; a tree: A,
+-- YES, the shake, "Nope. Nothing..."), like M.MEASURED was.
+M.ATTEMPT_SECS = {fish = 5, headbutt = 6}
+
+-- Seconds of game time per encounter on a map with this encounter rate (% of
+-- steps - or of tries, fishing and Headbutt).
+function M.secs(rate, map, method)
+    local try = method and M.ATTEMPT_SECS[method]
+    if try then return M.BATTLE_SECS + try * 100 / (rate or 50) end
+    return (map and M.MEASURED[map]) or (M.BATTLE_SECS + M.WALK_SECS / (rate or 10))
+end
+-- A spot's key: map, how and what kind.
+function M.spot_id(s)
+    local m = s.method or "walk"
+    if m == "walk" then return s.map end
+    return s.map .. "/" .. m .. (s.kind and ("/" .. s.kind) or "")
+end
 
 -- spots(section, need, spotsBySpecies) -> {{map, time, rate, secs, pct =
 -- {[species] = %}, needed = {species...}}, ...}: every (map, time of day)
@@ -63,10 +83,12 @@ function M.spots(need, spotsBySpecies)
         for _, s in ipairs(entries) do
             local times = s.time == "any" and M.TIMES or {s.time}
             for _, t in ipairs(times) do
-                local k = s.map .. "|" .. t
+                local id = M.spot_id(s)
+                local k = id .. "|" .. t
                 local e = byKey[k]
                 if not e then
-                    e = {map = s.map, time = t, rate = s.rate or 10, secs = M.secs(s.rate, s.map), pct = {}, needed = {}}
+                    e = {map = s.map, id = id, method = s.method or "walk", kind = s.kind, rod = s.rod, time = t, rate = s.rate or 10,
+                        secs = M.secs(s.rate, s.map, s.method), pct = {}, needed = {}}
                     byKey[k] = e
                 end
                 e.pct[sp] = (e.pct[sp] or 0) + s.pct
@@ -77,7 +99,7 @@ function M.spots(need, spotsBySpecies)
         for sp in pairs(e.pct) do if (need[sp] or 0) > 0 then e.needed[#e.needed + 1] = sp end end
         if #e.needed > 0 then table.sort(e.needed); list[#list + 1] = e end
     end
-    table.sort(list, function(a, b) if a.time ~= b.time then return a.time < b.time end; return a.map < b.map end)
+    table.sort(list, function(a, b) if a.time ~= b.time then return a.time < b.time end; return a.id < b.id end)
     return list
 end
 
@@ -116,33 +138,53 @@ function M.solve(spots, need)
     -- (start: each time of day's hours shared evenly)
     local x = {}
     for t, js in pairs(byTime) do for _, j in ipairs(js) do x[j] = M.HOURS[t] / #js end end
+    -- Reuse the solver's scratch space across iterations. Keep the
+    -- accumulation order identical, including the final supply pass.
+    local ids, supplyBySpecies, pull = {}, {}, {}
+    for sp in pairs(species) do ids[#ids + 1] = sp end
     local function supply()
-        local s = {}
-        for j in ipairs(spots) do
-            for _, a in ipairs(per[j]) do s[a[1]] = (s[a[1]] or 0) + x[j] * a[2] end
+        local s = supplyBySpecies
+        for i = 1, #ids do s[ids[i]] = 0 end
+        for j = 1, #per do
+            local rates, hours = per[j], x[j]
+            for i = 1, #rates do
+                local a = rates[i]
+                s[a[1]] = s[a[1]] + hours * a[2]
+            end
         end
         return s
     end
     for it = 1, M.ITER do
+        Budget.check()
         local s = supply()
         local worst = 0
-        for sp in pairs(species) do worst = math.max(worst, need[sp] / s[sp]) end
+        for i = 1, #ids do
+            local sp = ids[i]
+            local days = need[sp] / s[sp]
+            pull[sp] = days
+            if days > worst then worst = days end
+        end
         -- (the pull on each species: (days / the worst)^POWER / supply)
-        local pull = {}
-        for sp in pairs(species) do pull[sp] = (need[sp] / s[sp] / worst) ^ M.POWER / s[sp] end
+        for i = 1, #ids do
+            local sp = ids[i]
+            pull[sp] = (pull[sp] / worst) ^ M.POWER / s[sp]
+        end
         local g = 1 - 2 / (it + 2)
         for t, js in pairs(byTime) do
             local best, bestV, bestO = nil, -1, -1
             local mine = own[t]
-            for _, j in ipairs(js) do
+            for k = 1, #js do
+                local j = js[k]
                 -- (the time's own ones first: the others only break ties)
                 local v, o = 0, 0
-                for _, a in ipairs(per[j]) do
+                local rates = per[j]
+                for i = 1, #rates do
+                    local a = rates[i]
                     if not mine or mine[a[1]] then v = v + pull[a[1]] * a[2] else o = o + pull[a[1]] * a[2] end
                 end
                 if v > bestV * (1 + 1e-9) or (v >= bestV * (1 - 1e-9) and o > bestO) then best, bestV, bestO = j, v, o end
             end
-            for _, j in ipairs(js) do x[j] = x[j] * g end
+            for k = 1, #js do local j = js[k]; x[j] = x[j] * g end
             x[best] = x[best] + (1 - g) * M.HOURS[t]
         end
     end
@@ -170,7 +212,7 @@ function M.plan(need, spotsBySpecies)
     local parts = {}
     for sp, list in pairs(spotsBySpecies) do
         for _, s in ipairs(list) do
-            parts[#parts + 1] = table.concat({sp, s.map, s.time, s.pct, s.rate or 10, need[sp] or 0}, "/")
+            parts[#parts + 1] = table.concat({sp, M.spot_id(s), s.time, s.pct, s.rate or 10, need[sp] or 0}, "/")
         end
     end
     table.sort(parts)
@@ -183,6 +225,10 @@ function M.plan(need, spotsBySpecies)
     if cacheN > 200 then cache, cacheN = {}, 0 end
     cache[key], cacheN = r, cacheN + 1
     return r
+end
+
+if Budget.profile then
+    M.solve = Budget.profile("solve", M.solve)
 end
 
 return M

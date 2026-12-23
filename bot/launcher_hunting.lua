@@ -519,7 +519,7 @@ local OTHER_WINDOW_TITLES = {
     "Game Assistant",
 }
 
--- This dev copy's relays get their own ports (the live bot keeps 5000/5001,
+-- The stream bot's relays get their own ports (the live bot keeps 5000/5001,
 -- the overlay will be 5002 there), so both can run side by side:
 -- Discord notifications 5010, Rich Presence 5011, the stream overlay 5012.
 -- They must match the URLs in the modules, presence.lua and overlay.lua.

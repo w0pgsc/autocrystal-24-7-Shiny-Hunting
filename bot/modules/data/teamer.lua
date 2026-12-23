@@ -25,6 +25,9 @@ M.keep = {}
 -- training, evolving): kept in front when a Center visit sets the order.
 -- nil: the team's own order.
 M.front = nil
+-- Party slots to leave empty at this visit (data/story.lua's room action:
+-- Elm's aide's egg). nil: none.
+M.free = nil
 
 function M.setup(world, state, walker, team, collection, pc, names, logger, starterLine)
     World, State, Walker, Team, C, PC = world, state, walker, team, collection, pc
@@ -42,14 +45,69 @@ local function name_of(sp) return Names[sp] or ("#" .. tostring(sp)) end
 -- with it, boxes are changed as needed ({op = "box"} jobs, in order);
 -- without, the current box only (as before).
 M.BOX_SIZE = 20
+-- Changed from at this many free slots or fewer, not only when full: a
+-- shiny on the walk from the grass to the next PC always has a place.
+M.BOX_MARGIN = 1
 function M.plan_moves(team, party, curBox, boxCount, hunting, counts)
     local wantKeys, wantList = {}, {}
     local function want(m) if m and not wantKeys[m.key] then wantKeys[m.key] = m; wantList[#wantList + 1] = m end end
     want(team.starter); want(team.catcher)
+    local hmFirst = Team.hm_first ~= nil and Team.hm_first() == true and team.hm ~= nil
+    if hmFirst then want(team.hm) end
+    -- (the job the spot needs right now comes before the others: the
+    -- headbutter at a tree, the trapper where a target can run away - else
+    -- an egg along or a full party left them in the box; review, 2026-11-14)
+    if Team.headbutting and team.headbutt then want(team.headbutt) end
+    if Team.trap_lead and team.trap then want(team.trap) end
     for _, m in ipairs(team.specialists or {}) do want(m) end
     want(team.weak); want(team.healer)
+    -- (the trapper only takes a party slot when it's needed: a target that
+    -- runs away here (Team.trap_lead), or it's still to be trained to Mean
+    -- Look - else it waits in the box, after the future catcher, the HM
+    -- slave and the copies kept for evolving, and only if there's room. A
+    -- regular one on the stream took the sixth slot and left the shiny
+    -- future catcher in the box - review, 2026-11-14)
+    local trapNow = team.trap and (Team.trap_lead or (team.trapLevel and (team.trap.level or 0) < team.trapLevel)
+        or (M.front ~= nil and PC.fingerprint(team.trap) == M.front))
+    if trapNow then want(team.trap) end
+    -- (the headbutter the same way: a party slot only while the hunt's spot
+    -- is a tree (Team.headbutting), it's still to be trained to Headbutt or
+    -- taught TM02, or it's the one being trained - else the box, if there's
+    -- no room; Headbutt works from any party slot)
+    local hbNow = team.headbutt and ((Team.headbutt_now and Team.headbutt_now(team))
+        or (M.front ~= nil and PC.fingerprint(team.headbutt) == M.front))
+    if hbNow then want(team.headbutt) end
     want(team.prospect and team.prospect.mon)     -- (the future catcher, in training: before the HM slave)
     want(team.hm)
+    -- (a field HM only someone outside the team knows stays along with it:
+    -- Waterfall went to a Gyarados - the slave can't learn it - and a Center
+    -- making room for Kiyo's Tyrogue put the Gyarados away, so Mt. Mortar's
+    -- falls had no climber: "no way there", the Gold run, 2026-12-13. Cut,
+    -- Fly, Surf, Strength, Flash, Waterfall, Whirlpool - their move ids)
+    local HM_MOVES = {[15] = true, [19] = true, [57] = true, [70] = true, [148] = true, [127] = true, [250] = true}
+    local function hms_of(m)
+        local t = {}
+        for _, mv in ipairs(m and m.moves or {}) do
+            local id = type(mv) == "table" and mv[1] or mv
+            if HM_MOVES[id] then t[id] = true end
+        end
+        return t
+    end
+    local hmHolders = {}
+    do
+        local have = {}
+        for _, w in ipairs(wantList) do for id in pairs(hms_of(w)) do have[id] = true end end
+        for _, p in ipairs(party or {}) do
+            if not p.egg and not wantKeys[p.key] then
+                local needed = false
+                for id in pairs(hms_of(p)) do if not have[id] then needed = true end end
+                if needed then
+                    want(p); hmHolders[p.key] = true
+                    for id in pairs(hms_of(p)) do have[id] = true end
+                end
+            end
+        end
+    end
     -- (and the ones to keep in the party: wherever they are now - one per
     -- fingerprint, the one in the party if there is: not every twin)
     if M.allOwned then
@@ -60,6 +118,56 @@ function M.plan_moves(team, party, curBox, boxCount, hunting, counts)
                 if M.keep[fp] and not kept[fp] and m.where == pass then kept[fp] = true; want(m) end
             end
         end
+    end
+    -- (an egg riding along - Elm's aide's, till it hatches - takes a slot:
+    -- never put away, so the team gets the rest)
+    local eggs = 0
+    for _, p in ipairs(party) do if p.egg then eggs = eggs + 1 end end
+    -- (only into a slot nobody else wants - M.free's empty ones count: the
+    -- Odd Egg's room boxed a specialist for an idle trapper; review, 2026-11-15)
+    if team.trap and not trapNow and #wantList < (Team.PARTY or 6) - (M.free or 0) - eggs then want(team.trap) end
+    if team.headbutt and not hbNow and #wantList < (Team.PARTY or 6) - (M.free or 0) - eggs then want(team.headbutt) end
+    -- (M.free slots left empty - a story step that gets a Pokemon: Elm's
+    -- aide's egg, "party full" with 6 - and the eggs' slots. The last
+    -- wanted ones stay in the box: the trapper, the HM slave, the future
+    -- catcher... - the team's own order of need, not the boxes' order; the
+    -- review, 2026-11-14)
+    -- (with a full party too: more wanted than slots - the headbutter
+    -- for a tree, the HM slave and a kept copy - the last wanted stay in
+    -- the box, not whoever happens to be in the party; the one being
+    -- trained (M.front) is never the one left out - review, 2026-11-14)
+    local cap = math.max(1, 6 - (M.free or 0) - eggs)
+    if hmFirst and #wantList > cap then
+        local specs = team.specialists or {}
+        for k = #specs, 1, -1 do
+            local s = specs[k]
+            -- (not the future catcher, nor a copy kept for evolving - M.keep;
+            -- review, 2026-11-15)
+            local busy = (M.front ~= nil and PC.fingerprint(s) == M.front)
+                or (team.prospect and team.prospect.mon and team.prospect.mon.key == s.key)
+                or (M.keep and M.keep[PC.fingerprint(s)])
+            if wantKeys[s.key] and not busy then
+                for j = #wantList, 1, -1 do
+                    if wantList[j].key == s.key then table.remove(wantList, j); break end
+                end
+                wantKeys[s.key] = nil
+                break
+            end
+        end
+    end
+    local i = #wantList
+    while #wantList > cap and i >= 1 do
+        local m = wantList[i]
+        -- (nor a copy kept for evolving - M.keep: with the Odd Egg's slot
+        -- held free the cap was 5 and the kept copy, last in the list, was
+        -- dropped every time - "couldn't get Nidoran-F out of the PC" each
+        -- minute till the stall guard; stress test, 2026-12-10)
+        local fp = PC.fingerprint(m)
+        if not ((M.front ~= nil and fp == M.front) or (M.keep and M.keep[fp]) or hmHolders[m.key]) then
+            table.remove(wantList, i)
+            wantKeys[m.key] = nil
+        end
+        i = i - 1
     end
     -- Twins (all DVs the same - Gen 2 has no ID number): one wanted from
     -- the box while one the same in every way that counts (species, level,
@@ -112,12 +220,19 @@ end
 -- The order: the team's, by fingerprint - with the one being trained
 -- (M.front) in front, so a Center visit doesn't undo the training
 -- order.
+-- M.chat_lead: chat's pick for the lead, a fingerprint; in the hunt's order only, and
+-- behind the one being trained. play keeps it (Hunt.lead_options) only
+-- while nothing of the bot's own needs the front, and takes it back then.
+M.chat_lead = nil
 function M.party_order(team, wantKeys, hunting)
     local order = {}
-    if M.front then order[1] = M.front end
+    -- (one put away in this same visit is left out by PC.order_party, which
+    -- only orders what's in the party - 2026-11-13)
+    local lead = M.front or (hunting and M.chat_lead) or nil
+    if lead then order[1] = lead end
     for _, key in ipairs(Team.party_order(team, hunting)) do
         local m = wantKeys[key]
-        if m and PC.fingerprint(m) ~= M.front then order[#order + 1] = PC.fingerprint(m) end
+        if m and PC.fingerprint(m) ~= lead then order[#order + 1] = PC.fingerprint(m) end
     end
     return order
 end
@@ -137,6 +252,7 @@ function M.plan_with_boxes(wantKeys, wantList, team, party, curBox, boxCount, hu
     cnt[curBox] = boxCount
     local cur = curBox
     local function room_box()
+        for b = 1, 14 do if b ~= cur and cnt[b] and cnt[b] < M.BOX_SIZE - M.BOX_MARGIN then return b end end
         for b = 1, 14 do if b ~= cur and cnt[b] and cnt[b] < M.BOX_SIZE then return b end end
         return nil
     end
@@ -197,10 +313,12 @@ function M.plan_with_boxes(wantKeys, wantList, team, party, curBox, boxCount, hu
         end
     end
     -- 5.
-    if cnt[cur] >= M.BOX_SIZE then
+    if cnt[cur] >= M.BOX_SIZE - M.BOX_MARGIN then
         local b = room_box()
-        if b then go(b, "box " .. cur .. " is full - room for the next catches")
-        else notes[#notes + 1] = "every PC box is full" end
+        if b and (cnt[cur] >= M.BOX_SIZE or cnt[b] < M.BOX_SIZE - M.BOX_MARGIN) then
+            go(b, cnt[cur] >= M.BOX_SIZE and ("box " .. cur .. " is full - room for the next catches")
+                or ("box " .. cur .. " has " .. (M.BOX_SIZE - cnt[cur]) .. " place left - a box with room for the next catches"))
+        elseif cnt[cur] >= M.BOX_SIZE then notes[#notes + 1] = "every PC box is full" end
     end
     return jobs, M.party_order(team, wantKeys, hunting), notes
 end
@@ -225,11 +343,8 @@ function M.manage(centerKey, opts)
     for _, n in ipairs(notes) do
         if not M.said[n] then M.said[n] = true; say("(" .. n .. ".)") end
     end
-    -- Already right?
-    local inOrder = true
-    for i, fp in ipairs(order) do
-        if not party[i] or PC.fingerprint(party[i]) ~= fp then inOrder = false end
-    end
+    -- Already right? (the lead - the only slot put in place)
+    local inOrder = order[1] == nil or (party[1] ~= nil and PC.fingerprint(party[1]) == order[1])
     if #jobs == 0 and inOrder then return nil end
     if #jobs > 0 then
         -- To the PC (the tile the game runs the PC from), then the jobs.
@@ -250,7 +365,7 @@ function M.manage(centerKey, opts)
         if not ok then return stop end
         PC.use_pc(jobs, {say = say})
     end
-    PC.order_party(order, {say = say})
+    if order[1] then PC.order_party({order[1]}, {say = say}) end
     return nil
 end
 

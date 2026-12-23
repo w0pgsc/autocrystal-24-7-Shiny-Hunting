@@ -11,13 +11,35 @@ param(
     # Where to also write what this window shows. Rotated to "<name>.old"
     # past $MaxLogBytes.
     [string]$LogFile = "",
-    [long]$MaxLogBytes = 1MB
+    [long]$MaxLogBytes = 1MB,
+
+    # Where the maintenance card's state is kept (the launcher passes one in
+    # logs\), so it's still on after BizHawk - and this relay with it -
+    # restarts, until the bot starts and switches it off. "": memory only.
+    [string]$MaintFile = "",
+
+    # The bot's posts as lines in a file: each new whole line is
+    # read like a POST /, a few times a second. Only lines written after
+    # this relay started. "": posts only.
+    [string]$InboxFile = "",
+
+    # Self-healing for a run of years: every couple of
+    # seconds "<unix time> <pid> <version>" goes into this file, so the
+    # launcher sees a relay that died, hung or is an old version and starts a
+    # new one. "": none.
+    [string]$HeartbeatFile = "",
+    # Take the port over from another copy of this relay on it (an old version
+    # or a hung one): that one is stopped first - only a powershell running
+    # this same script on this same port.
+    [switch]$Takeover
 )
 
 # The overlay relay: a tiny local web server between the bot and OBS.
 #   POST /         the bot: payload=<JSON> - {"say": "..."} adds a line
-#                  to the text box, {"state": {...}} replaces the state
-#                  (both can come in one post)
+#                  to the text box, {"state": {...}} replaces the state,
+#                  {"maint": {"why": "..."}} / {"maint": null} switches the
+#                  maintenance card on / off (maint.js; tools\maintenance.ps1)
+#                  (any of them can come in one post)
 #   POST /layout   editor.html's Save: writes layout.json (see Handle-SaveLayout)
 #   POST /vote     a chat poll or bet for the box over the game: {"vote": {...}}
 #                  or {"vote": null} (see Handle-Vote) - the editor's Test
@@ -46,8 +68,44 @@ Add-Type -AssemblyName System.Web
 $KeepMessages = 300    # (50 until 2026-11-11: the log shows 8-15 hours - scene.html LOG_KEEP)
 $messages = New-Object System.Collections.ArrayList
 $nextId = 1
+# (this relay's start, in every /messages reply: the page sees a relay started
+# again - with the bot - even when the line numbers happen to match; 2026-12-18)
+$bootId = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 $state = @{}
 $vote = $null
+# The maintenance card: {why, since (Unix seconds)} or $null - from the file
+# if there is one (switched on before a restart).
+$maint = $null
+if ($MaintFile -and (Test-Path -LiteralPath $MaintFile)) {
+    try { $maint = Get-Content -LiteralPath $MaintFile -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $maint = $null }
+}
+
+function Set-Maint($value) {
+    if ($value) {
+        $why = [string]$value.why
+        if ($why.Length -gt 60) { $why = $why.Substring(0, 60) }
+        $since = 0L
+        if ($value.since) { [void][long]::TryParse([string]$value.since, [ref]$since) }
+        # (on already: the time it went on stays, unless a new one is given)
+        if ($since -le 0) { $since = if ($script:maint -and $script:maint.since) { [long]$script:maint.since } else { [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() } }
+        $script:maint = [pscustomobject]@{ why = $why; since = $since }
+        Write-Log "Maintenance on: $why"
+    } else {
+        if ($script:maint) { Write-Log "Maintenance off." }
+        $script:maint = $null
+    }
+    if ($MaintFile) {
+        try {
+            if ($script:maint) {
+                [System.IO.File]::WriteAllText($MaintFile, (ConvertTo-Json $script:maint -Compress), (New-Object System.Text.UTF8Encoding($false)))
+            } elseif (Test-Path -LiteralPath $MaintFile) {
+                Remove-Item -LiteralPath $MaintFile -Force
+            }
+        } catch {
+            Write-Log "Couldn't keep the maintenance state in $MaintFile ($_)"
+        }
+    }
+}
 
 $ContentTypes = @{
     ".html" = "text/html; charset=utf-8"; ".css" = "text/css; charset=utf-8"; ".js" = "text/javascript; charset=utf-8"
@@ -90,8 +148,20 @@ function Handle-Post($context) {
 
     # BizHawk's comm.httpPost sends "payload=<urlencoded JSON>".
     if ($body -match '^payload=(.*)$') { $json = [System.Web.HttpUtility]::UrlDecode($Matches[1]) } else { $json = $body }
+    Apply-Post $json
+}
+# A post's JSON (a POST / or an inbox line): a line said, the maintenance
+# card, the state.
+function Apply-Post([string]$json) {
     try { $data = $json | ConvertFrom-Json } catch { Write-Log "Ignoring a malformed post: $json"; return }
     if ($data.say) { Add-Message ([string]$data.say) }
+    if ($data.PSObject.Properties.Name -contains "maint") { Set-Maint $data.maint }
+    # (the bot's own vote box - the chat's vote to move the hunt on,
+    # data/chat.lua; $null: off)
+    if ($data.PSObject.Properties.Name -contains "vote") {
+        $script:vote = $data.vote
+        if ($data.vote) { Write-Log "Vote: $($data.vote.kind) $($data.vote.count)/$($data.vote.need) $($data.vote.result)" } else { Write-Log "Vote: off" }
+    }
     if ($data.state) {
         $script:state = @{}
         foreach ($p in $data.state.PSObject.Properties) { $script:state[$p.Name] = $p.Value }
@@ -142,15 +212,85 @@ function Handle-Vote($context) {
     Send-Text $context 200 "text/plain" "vote"
 }
 
+# The inbox (see $InboxFile): the whole lines added since the last look.
+# Opened with ReadWrite / Delete sharing, so the bot's writing - and its
+# starting a new file (the old one renamed) - is never in the way. A file
+# shorter than where it was read up to: a new one, read from the start.
+$script:inboxPos = -1
+function Read-Inbox {
+    if (-not $InboxFile) { return }
+    # (not there yet at the start: one made later is read from its start)
+    if (-not (Test-Path -LiteralPath $InboxFile)) { if ($script:inboxPos -lt 0) { $script:inboxPos = 0 }; return }
+    $fs = $null
+    try {
+        $fs = [System.IO.File]::Open($InboxFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,
+            [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
+        $len = $fs.Length
+        if ($script:inboxPos -lt 0) {
+            # (started: only what's new - or, after a restart with the bot,
+            # from where the last relay stopped if that's under 15 minutes
+            # ago: the bot's lines while no relay ran reach the stream too;
+            # 2026-12-18, the first story lines after a restart were lost)
+            $script:inboxPos = $len
+            $posFile = "$InboxFile.pos"
+            if (Test-Path -LiteralPath $posFile) {
+                $item = Get-Item -LiteralPath $posFile
+                $p = 0L
+                if (((Get-Date) - $item.LastWriteTime).TotalMinutes -lt 15 -and
+                    [long]::TryParse(((Get-Content -LiteralPath $posFile -Raw) -as [string]).Trim(), [ref]$p) -and $p -le $len) {
+                    $script:inboxPos = $p
+                }
+            }
+            if ($script:inboxPos -eq $len) { return }
+        }
+        if ($len -lt $script:inboxPos) {
+            # (the bot started a new file: the old one's lines not read yet
+            # first - it renames only after a whole line; review, 2026-11-20)
+            $old = "$InboxFile.old"
+            if (Test-Path -LiteralPath $old) {
+                $ofs = [System.IO.File]::Open($old, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read,
+                    [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
+                try {
+                    if ($ofs.Length -gt $script:inboxPos) {
+                        [void]$ofs.Seek($script:inboxPos, [System.IO.SeekOrigin]::Begin)
+                        $ob = New-Object byte[] ($ofs.Length - $script:inboxPos)
+                        $og = $ofs.Read($ob, 0, $ob.Length)
+                        foreach ($line in [System.Text.Encoding]::UTF8.GetString($ob, 0, $og).Split("`n")) { $l = $line.Trim(); if ($l) { Apply-Post $l } }
+                    }
+                } finally { $ofs.Dispose() }
+            }
+            $script:inboxPos = 0
+        }
+        if ($len -eq $script:inboxPos) { return }
+        [void]$fs.Seek($script:inboxPos, [System.IO.SeekOrigin]::Begin)
+        $buf = New-Object byte[] ($len - $script:inboxPos)
+        $got = $fs.Read($buf, 0, $buf.Length)
+        $end = [Array]::LastIndexOf($buf, [byte]10, $got - 1)
+        if ($end -lt 0) { return }                                           # (no whole line yet)
+        $text = [System.Text.Encoding]::UTF8.GetString($buf, 0, $end + 1)
+        $script:inboxPos += $end + 1
+        foreach ($line in $text.Split("`n")) { $l = $line.Trim(); if ($l) { Apply-Post $l } }
+        try { [System.IO.File]::WriteAllText("$InboxFile.pos", [string]$script:inboxPos) } catch { }
+    } catch {
+        Write-Log "Inbox: $_"
+    } finally {
+        if ($fs) { $fs.Dispose() }
+    }
+}
+
 function Handle-Messages($context) {
     $since = 0
     [void][int]::TryParse($context.Request.QueryString["since"], [ref]$since)
     $newer = @($messages | Where-Object { $_.id -gt $since })
     $reply = [ordered]@{
+        # (the launcher reads it: this relay reads the bot's lines from a file)
+        inbox = [bool]$InboxFile
         latest = $script:nextId - 1
+        boot = $script:bootId
         messages = $newer
         state = $script:state
         vote = $script:vote
+        maint = $script:maint
     }
     Send-Text $context 200 "application/json; charset=utf-8" (ConvertTo-Json $reply -Depth 5 -Compress)
 }
@@ -171,6 +311,59 @@ function Handle-File($context, [string]$path) {
     Send-Response $context 200 $ContentTypes[$ext] ([System.IO.File]::ReadAllBytes($file))
 }
 
+
+# ---------------------------------------------- self-healing (see $HeartbeatFile)
+$RelayVersion = 3      # (3: the bot's posts can carry a vote - 2026-11-24)
+$script:lastBeat = [DateTime]::MinValue
+function Write-Heartbeat {
+    if (-not $HeartbeatFile) { return }
+    if (((Get-Date) - $script:lastBeat).TotalSeconds -lt 2) { return }
+    $script:lastBeat = Get-Date
+    # Written over the last beat in place, shared both ways: the launcher's
+    # read is never refused and never finds the file empty (the beat keeps
+    # its length - nothing to cut). WriteAllText emptied the file first; read
+    # at that moment, on 2026-12-03 04:13, it looked like a dead relay and a
+    # working one was started again. (File.Replace was tried: it locks the
+    # file - half the reads refused in a race test.)
+    $bytes = [System.Text.Encoding]::ASCII.GetBytes(("{0} {1} {2}" -f [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(), $PID, $RelayVersion))
+    $fs = $null
+    try {
+        $fs = New-Object System.IO.FileStream($HeartbeatFile, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+        $fs.Write($bytes, 0, $bytes.Length)
+        $fs.SetLength($bytes.Length)
+    } catch {} finally { if ($fs) { $fs.Dispose() } }
+}
+# (Linux, the stream VPS 2026-12-16: EmuHawk runs as "mono EmuHawk.exe" and
+# there's no Win32_Process - the process found once by its command line,
+# then watched by its /proc entry; Windows unchanged)
+$script:watchPid = $null
+function Test-ProcessRunning([string]$Name) {
+    if (-not $IsLinux) { return [bool](Get-Process -Name $Name -ErrorAction SilentlyContinue) }
+    if ($script:watchPid -and (Test-Path "/proc/$($script:watchPid)")) { return $true }
+    $found = @(& pgrep -f "$Name.exe" 2>$null)
+    if ($found.Count -gt 0) { $script:watchPid = $found[0]; return $true }
+    return $false
+}
+function Get-OtherRelays([string]$Me) {
+    if (-not $IsLinux) {
+        return @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -like "*$Me*" -and $_.CommandLine -match "-ListenPort\s+$ListenPort(\s|$)" })
+    }
+    return @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $PID -and $_.CommandLine -and $_.CommandLine -like "*$Me*" -and $_.CommandLine -match "-ListenPort\s+$ListenPort(\s|$)" } |
+        ForEach-Object { [pscustomobject]@{ ProcessId = $_.Id; CommandLine = $_.CommandLine } })
+}
+function Invoke-Takeover {
+    if (-not $Takeover) { return }
+    $me = Split-Path -Leaf $PSCommandPath
+    $others = Get-OtherRelays $me
+    foreach ($o in $others) {
+        Write-Log "Taking over port $ListenPort - stopping the relay before me (pid $($o.ProcessId))."
+        try { Stop-Process -Id $o.ProcessId -Force -ErrorAction Stop } catch { Write-Log "Couldn't stop pid $($o.ProcessId): $_" }
+    }
+    if ($others.Count -gt 0) { Start-Sleep -Milliseconds 800 }
+}
+
+Invoke-Takeover
 $listener = New-Object System.Net.HttpListener
 $listener.Prefixes.Add("http://127.0.0.1:$ListenPort/")
 try {
@@ -183,8 +376,13 @@ Write-Log "Overlay relay running. In OBS, add a Browser Source with the URL http
 
 function Wait-ForRequest {
     $pending = $listener.BeginGetContext($null, $null)
-    while (-not $pending.AsyncWaitHandle.WaitOne(2000)) {
-        if ($ExitWhenProcessGone -and -not (Get-Process -Name $ExitWhenProcessGone -ErrorAction SilentlyContinue)) {
+    # (four times a second: the inbox, then the quit check)
+    Read-Inbox
+    Write-Heartbeat
+    while (-not $pending.AsyncWaitHandle.WaitOne(250)) {
+        Read-Inbox
+        Write-Heartbeat
+        if ($ExitWhenProcessGone -and -not (Test-ProcessRunning $ExitWhenProcessGone)) {
             $script:exitReason = "$ExitWhenProcessGone has closed"
             return $null
         }

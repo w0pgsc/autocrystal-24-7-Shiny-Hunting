@@ -11,6 +11,8 @@
 #   python sync_readme.py --git <checkout>          GitHub's newest README (after a git fetch;
 #                                                   the checkout's files aren't touched)
 #   --webhook-file F / --token-file F               read them from files instead
+#   python sync_readme.py faq.md --channels <state.json>   the #faq forum instead: faq.md, "# tag" and "## question"
+#                                                   (--channels: the server's state file, for <#names> in the text)
 #   --dry-run                                       shows what would change
 import argparse, io, json, mimetypes, os, re, subprocess, sys, time, urllib.error, urllib.request, uuid
 
@@ -73,6 +75,7 @@ def main():
     ap.add_argument("--webhook-file")
     ap.add_argument("--token-file")
     ap.add_argument("--api", default=API)
+    ap.add_argument("--channels")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     API = a.api.rstrip("/")
@@ -114,6 +117,9 @@ def main():
         if not r.get("has_more") or not r.get("threads"): break
         before = r["threads"][-1]["thread_metadata"]["archive_timestamp"]
 
+    if a.channels:
+        ids = json.load(open(a.channels, encoding="utf-8"))["channels"]
+        md = re.sub(r"<#([a-z][\w-]*)>", lambda m: "<#%s>" % ids[m.group(1)], md)
     posts = R2D.posts(md)
 
     def want(msg):
@@ -173,10 +179,10 @@ def main():
         changed += 1
 
     for name in sorted(set(threads) - {p["title"] for p in posts}):
-        say(" ? %s: no longer in the README (post left as it is)" % name)
+        say(" ? %s: no longer in the text (post left as it is)" % name)
     if posts and posts[0]["title"] in threads and not threads[posts[0]["title"]].get("flags", 0) & 2:
         bot("PATCH", "/channels/%s" % threads[posts[0]["title"]]["id"], {"flags": 2})
-    say("README: %d sections, %d posts changed%s." % (len(posts), changed, " (dry run)" if dry else ""))
+    say("%d sections, %d posts changed%s." % (len(posts), changed, " (dry run)" if dry else ""))
 
 
 if __name__ == "__main__":

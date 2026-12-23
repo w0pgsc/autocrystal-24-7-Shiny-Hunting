@@ -5,12 +5,12 @@
     "default_notifications": "only_mentions",
     "verification_level": 2,
     "explicit_content_filter": 2,
-    "community": true,
-    "rules_channel": "rules",
+    "community": false,
+    "rules_channel": "welcome",
     "updates_channel": "mod-log",
     "safety_channel": "mod-log",
     "system_channel": "mod-log",
-    "system_channel_flags": 12
+    "system_channel_flags": 15
   },
   "bot": {
     "name": "autocrystal",
@@ -44,16 +44,14 @@
       ]
     },
     {
-      "name": "Trainer",
-      "color": "#2ECC71",
-      "hoist": false,
-      "perms": [
-        "member"
-      ]
-    },
-    {
       "name": "Shiny Ping",
       "color": "#F1C40F",
+      "hoist": false,
+      "perms": []
+    },
+    {
+      "name": "Clip Ping",
+      "color": "#E67E22",
       "hoist": false,
       "perms": []
     },
@@ -82,33 +80,19 @@
           "post": "welcome"
         },
         {
-          "name": "rules",
+          "name": "roles",
           "kind": "text",
           "access": "readonly",
-          "topic": "Server rules",
-          "post": "rules"
-        },
-        {
-          "name": "announcements",
-          "kind": "news",
-          "access": "readonly",
-          "topic": "News about the stream and the server",
-          "staff_post": true
-        },
-        {
-          "name": "stream-links",
-          "kind": "text",
-          "access": "readonly",
-          "topic": "Where to watch",
-          "staff_post": true
+          "topic": "Pick what you get pinged for",
+          "post": "roles"
         },
         {
           "name": "faq",
-          "kind": "text",
+          "kind": "forum",
           "access": "readonly",
-          "topic": "Questions people ask a lot",
-          "staff_post": true,
-          "post": "faq"
+          "topic": "The questions people ask a lot - one post per question",
+          "webhook": true,
+          "tags": ["The basics", "The odds", "Time", "The rules", "The bot"]
         }
       ]
     },
@@ -119,7 +103,15 @@
           "name": "shinies",
           "kind": "text",
           "access": "readonly",
-          "topic": "Every shiny, perfect DV and 0/0/0/0 the stream finds, posted live by the bot",
+          "topic": "Every shiny the stream finds, posted live by the bot",
+          "webhook": true,
+          "pings": true
+        },
+        {
+          "name": "perfect-dvs",
+          "kind": "text",
+          "access": "readonly",
+          "topic": "Every perfect (15/15/15/15) and 0/0/0/0 DV the stream finds, posted live by the bot",
           "webhook": true,
           "pings": true
         },
@@ -135,7 +127,25 @@
           "kind": "text",
           "access": "readonly",
           "topic": "Clips of the shinies",
-          "staff_post": true
+          "webhook": true,
+          "pings": true
+        }
+      ]
+    },
+    {
+      "name": "COMMUNITY",
+      "channels": [
+        {
+          "name": "general",
+          "kind": "text",
+          "access": "chat",
+          "topic": "Talk about anything stream related"
+        },
+        {
+          "name": "suggestions",
+          "kind": "text",
+          "access": "chat",
+          "topic": "Ideas for the stream, the bot or the server"
         }
       ]
     },
@@ -144,7 +154,7 @@
       "channels": [
         {
           "name": "releases",
-          "kind": "news",
+          "kind": "text",
           "access": "readonly",
           "topic": "New autocrystal versions with the download link",
           "webhook": true,
@@ -169,52 +179,25 @@
           "kind": "text",
           "access": "chat",
           "topic": "Questions and bug reports about running autocrystal yourself"
-        },
-        {
-          "name": "screenshots",
-          "kind": "text",
-          "access": "chat",
-          "topic": "Clips and screenshots from the stream"
         }
       ]
     },
     {
-      "name": "COMMUNITY",
+      "name": "ADMIN",
+      "access": "owner",
       "channels": [
-        {
-          "name": "general",
-          "kind": "text",
-          "access": "chat",
-          "topic": "Talk about anything stream related"
-        },
-        {
-          "name": "off-topic",
-          "kind": "text",
-          "access": "chat",
-          "topic": "Everything else"
-        },
-        {
-          "name": "suggestions",
-          "kind": "text",
-          "access": "chat",
-          "topic": "Ideas for the stream, the bot or the server"
-        }
-      ]
-    },
-    {
-      "name": "STAFF",
-      "channels": [
-        {
-          "name": "mod-chat",
-          "kind": "text",
-          "access": "staffwrite",
-          "topic": "The mods talk here - everyone can read"
-        },
         {
           "name": "mod-log",
           "kind": "text",
-          "access": "staff",
-          "topic": "Discord's community updates and safety alerts"
+          "access": "owner",
+          "topic": "Discord's own messages about the server"
+        },
+        {
+          "name": "bot-alerts",
+          "kind": "text",
+          "access": "owner",
+          "topic": "The bot's own alerts: red = it stopped by itself, yellow = it fixed something",
+          "webhook": true
         }
       ]
     }
@@ -270,160 +253,103 @@
       "file": "../bot/bot emojies/pahnpy_rotating.gif"
     }
   ],
-  "onboarding": {
-    "questions": [
-      {
-        "title": "Which pings do you want?",
-        "multiple": true,
-        "required": true,
-        "options": [
-          {
-            "emoji": "rotating_bear",
-            "title": "Shinies",
-            "description": "Every shiny the stream finds",
-            "roles": [
-              "Trainer",
-              "Shiny Ping"
-            ]
-          },
-          {
-            "emoji": "perfect",
-            "title": "Perfect & 0/0/0/0 DVs",
-            "description": "The rare DV hits",
-            "roles": [
-              "Trainer",
-              "DV Ping"
-            ]
-          },
-          {
-            "emoji": "ball",
-            "title": "autocrystal releases",
-            "description": "New versions of the bot",
-            "roles": [
-              "Trainer",
-              "Release Ping"
-            ]
-          },
-          {
-            "emoji": "no",
-            "title": "No pings",
-            "description": "Just here to hang out - you can change this any time",
-            "roles": [
-              "Trainer"
-            ]
-          }
-        ]
-      }
-    ],
-    "default_channels": [
-      "welcome",
-      "rules",
-      "announcements",
-      "stream-links",
-      "faq",
-      "shinies",
-      "daily-log",
-      "shiny-clips",
-      "releases",
-      "readme",
-      "bot-general",
-      "screenshots",
-      "general",
-      "off-topic",
-      "suggestions"
-    ]
-  },
   "settings_file": "../bot/modules/data/gui_settings.txt",
   "settings_keys": {
     "play_discord_shiny": "webhook:shinies",
+    "play_discord_perfect": "webhook:perfect-dvs",
     "play_discord_ping": "role:Shiny Ping",
-    "play_discord_ping_dv": "role:DV Ping"
+    "play_discord_ping_dv": "role:DV Ping",
+    "play_discord_ping_clip": "role:Clip Ping"
   },
   "messages": {
     "welcome": {
-      "image": "art/welcome.png",
-      "text": [
-        "## {info} What this is",
-        "24/7 Shiny Hunting is a YouTube stream that never stops: **Pokémon Crystal**, played by **autocrystal**, a bot that makes every decision itself. The game is vanilla, it runs at normal speed, and there are no resets - every shiny you see happened live.",
-        "",
-        "## {ball} Where things are",
-        "**Info**",
-        "- <#rules> - the server rules",
-        "- <#announcements> - news about the stream",
-        "- <#stream-links> - watch the stream",
-        "- <#faq> - the questions people ask, and the odds behind them",
-        "**Live hunting notifications**",
-        "- <#shinies> - every shiny, perfect DV and 0/0/0/0, the moment it shows up",
-        "- <#daily-log> - the last 24 hours in numbers",
-        "- <#shiny-clips> - the best moments",
-        "**autocrystal, the bot you can run yourself**",
-        "- <#releases> - new versions with their patch notes",
-        "- <#readme> - how to set it up and use it",
-        "- <#bot-general> - questions and bug reports",
-        "- <#screenshots> - your own finds",
-        "**Community**",
-        "- <#general> - chat",
-        "- <#off-topic> - everything else",
-        "- <#suggestions> - ideas for the stream, the bot or the server",
-        "",
-        "## {rotating_bear} Get pinged",
-        "Nobody gets pinged unless they ask for it. To pick your pings, click **Channels & Roles** at the very top of the channel list (just under the server name), then answer **Which pings do you want?**:",
-        "- {rotating_bear} **Shinies** - the *Shiny Ping* role: pinged in <#shinies> for every shiny",
-        "- {perfect} **Perfect & 0/0/0/0 DVs** - the *DV Ping* role: pinged for the rare DV hits",
-        "- {ball} **autocrystal releases** - the *Release Ping* role: pinged in <#releases> for new versions",
-        "- {no} **No pings** - just here to hang out",
-        "Change them any time the same way."
+      "blocks": [
+        {
+          "image": "art/welcome.png",
+          "alt": "Welcome to 24/7 Shiny Hunting!"
+        },
+        {
+          "text": [
+            "## {info} What this is",
+            "24/7 Shiny Hunting is a YouTube stream that never stops: **Pokémon Crystal**, played by **autocrystal**, a bot that makes every decision itself. The game is vanilla, it runs at normal speed, and there are no resets - every shiny you see happened live.",
+            "",
+            "## {shiny_teddy} Watch the stream",
+            "**[youtube.com/@w0pgsc](<https://www.youtube.com/@w0pgsc>)** - live 24/7",
+            "",
+            "## {ball} Where things are",
+            "**Info**",
+            "- <#roles> - pick what you get pinged for",
+            "- <#faq> - the questions people ask, and the odds behind them",
+            "**Live hunting notifications**",
+            "- <#shinies> - every shiny, the moment it shows up",
+            "- <#perfect-dvs> - every perfect DV and 0/0/0/0, the moment it shows up",
+            "- <#daily-log> - the last 24 hours in numbers",
+            "- <#shiny-clips> - the best moments",
+            "**autocrystal, the bot you can run yourself**",
+            "- <#releases> - new versions with their patch notes",
+            "- <#readme> - how to set it up and use it",
+            "- <#bot-general> - questions and bug reports",
+            "**Community**",
+            "- <#general> - chat",
+            "- <#suggestions> - ideas for the stream, the bot or the server",
+            "",
+            "## {rotating_bear} Get pinged",
+            "Nobody gets pinged unless they ask for it. Pick your pings in <#roles>.",
+            "",
+            "## {info} Rules"
+          ]
+        },
+        {
+          "image": "art/rules.png",
+          "alt": "The server rules"
+        }
       ]
     },
-    "rules": {
-      "image": "art/rules.png",
-      "text": []
-    },
-    "faq": {
-      "image": "art/faq.png",
-      "text": [
-        "## {info} Questions people ask a lot",
-        "",
-        "**The basics**",
-        "- [Is the stream really live?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#is-the-stream-really-live>)",
-        "- [Is anyone controlling the bot?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#is-anyone-controlling-the-bot>)",
-        "- [Is the game modified?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#is-the-game-modified>)",
-        "- [Is the bot cheating?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#is-the-bot-cheating>)",
-        "- [What happens if a shiny runs away or faints?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#what-happens-if-a-shiny-runs-away-or-faints>)",
-        "",
-        "**The odds**",
-        "- [What are DVs?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#what-are-dvs>)",
-        "- [Why exactly 1 in 8,192?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#why-exactly-1-in-8192>)",
-        "- [How many encounters does a shiny take?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#how-many-encounters-does-a-shiny-take>)",
-        "- [What do the percentages mean?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#what-do-the-percentages-mean>)",
-        "- [How fast is normal speed?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#how-fast-is-normal-speed>)",
-        "- [What does a shiny's Hidden Power look like?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#what-does-a-shinys-hidden-power-look-like>)",
-        "- [Why are there no shiny female starters?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#why-are-there-no-shiny-female-starters>)",
-        "- [How likely is the catch?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#how-likely-is-the-catch>)",
-        "- [How rare are perfect DVs, almost shinies and four of a kind?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#how-rare-are-perfect-dvs-almost-shinies-and-four-of-a-kind>)",
-        "",
-        "**Time**",
-        "- [Why is it so slow?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#why-is-it-so-slow>)",
-        "- [How long will it take?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#how-long-will-it-take>)",
-        "- [Why does the Bug-Catching Contest take decades?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#why-does-the-bug-catching-contest-take-decades>)",
-        "- [What are swarms, and why does the bot answer the phone?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#what-are-swarms-and-why-does-the-bot-answer-the-phone>)",
-        "",
-        "**The rules**",
-        "- [Why no breeding?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#why-no-breeding>)",
-        "- [What about Pokémon you only meet once?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#what-about-pokémon-you-only-meet-once>)",
-        "- [Why no Gengar, Machamp or Alakazam?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#why-no-gengar-machamp-or-alakazam>)",
-        "",
-        "**The bot**",
-        "- [Why does it go back to the same route so often?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#why-does-it-go-back-to-the-same-route-so-often>)",
-        "- [Why does it run from some wild Pokémon?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#why-does-it-run-from-some-wild-pokémon>)",
-        "- [Why does it keep fighting Youngster Joey?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#why-does-it-keep-fighting-youngster-joey>)",
-        "- [Why does the bot catch with a Caterpie and a Zubat in the first section?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#why-does-the-bot-catch-with-a-caterpie-and-a-zubat-in-the-first-section>)",
-        "- [Can I run the bot myself?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#can-i-run-the-bot-myself>)",
-        "- [Where do I get notified about shinies?](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md#where-do-i-get-notified-about-shinies>)",
-        "",
-        "The whole [FAQ](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/FAQ.md>) has the maths. How the bot makes every decision: [How it works](<https://github.com/w0pgsc/autocrystal-24-7-Shiny-Hunting/blob/main/HOW-IT-WORKS.md>)."
-      ],
-      "embed": true
+    "roles": {
+      "blocks": [
+        {
+          "text": [
+            "## {ball} Pick your pings",
+            "Click a button to turn a ping on, click it again to turn it off. Only you see the answer."
+          ]
+        },
+        {
+          "role": "Shiny Ping",
+          "emoji": "ball",
+          "button": "On / off",
+          "text": [
+            "**Shinies**",
+            "Every shiny the stream finds, in <#shinies>"
+          ]
+        },
+        {
+          "role": "Clip Ping",
+          "emoji": "ball",
+          "button": "On / off",
+          "text": [
+            "**Shiny clips**",
+            "Every new clip, in <#shiny-clips>"
+          ]
+        },
+        {
+          "role": "DV Ping",
+          "emoji": "ball",
+          "button": "On / off",
+          "text": [
+            "**Perfect & 0/0/0/0 DVs**",
+            "The rare DV hits, in <#perfect-dvs>"
+          ]
+        },
+        {
+          "role": "Release Ping",
+          "emoji": "ball",
+          "button": "On / off",
+          "text": [
+            "**autocrystal releases**",
+            "New versions of the bot, in <#releases>"
+          ]
+        }
+      ]
     }
   },
   "pictures": {

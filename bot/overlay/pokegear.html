@@ -11,6 +11,10 @@
     /pokegear.html?card=radio   the bot's lines, in the radio's text box
     /pokegear.html?card=clock   the time and the hunt's numbers
     /pokegear.html?card=phone   the latest shinies, listed like contacts
+    /pokegear.html?card=maint   the maintenance card (maint.js): put it right
+                                over the game, the same size; clear while
+                                there's no maintenance (scene.html draws it
+                                over its game screen by itself)
 
   More options (after the card, joined with &):
     scale=4    pixels per Game Boy pixel
@@ -27,10 +31,11 @@
 <body>
 <canvas id="gear"></canvas>
 <script src="gsc.js"></script>
+<script src="maint.js"></script>
 <script>
 (async () => {
   const params = new URLSearchParams(location.search);
-  const CARD = ["radio", "clock", "phone"].includes(params.get("card")) ? params.get("card") : "radio";
+  const CARD = ["radio", "clock", "phone", "maint"].includes(params.get("card")) ? params.get("card") : "radio";
   const SCALE = Math.max(1, parseInt(params.get("scale") || "4", 10));
   const LETTER_MS = Math.max(5, parseInt(params.get("speed") || "30", 10));
   const DEMO = params.get("demo") === "1";
@@ -41,6 +46,35 @@
 
   const gsc = await GSC.load("gfx/", { frame: parseInt(params.get("frame") || "1", 10), girl: params.get("girl") === "1" });
   const canvas = document.getElementById("gear");
+
+  // The maintenance card: its own loop - drawn from the time, clear when off.
+  if (CARD === "maint") {
+    const card = AC_MAINT.create(gsc);
+    // (demo=1: a sample hotfix, off after 20 s, over and over)
+    if (DEMO) {
+      const cycle = () => { card.set({ why: "a quick hotfix", since: Math.floor(Date.now() / 1000) }); setTimeout(() => card.set(null), 20000); };
+      cycle(); setInterval(cycle, 32000);
+    }
+    canvas.width = 160 * SCALE; canvas.height = 144 * SCALE;
+    let shown = false;
+    setInterval(() => {
+      const s = card.screen(Date.now());
+      if (s) { gsc.draw(canvas, s, SCALE); shown = true; }
+      else if (shown) { canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height); shown = false; }
+    }, 50);
+    const pollMaint = async () => {
+      try {
+        const r = await fetch("/messages?since=999999999", { cache: "no-store" });
+        const data = await r.json();
+        if ("maint" in data) card.set(data.maint);
+      } catch (e) {
+        // The relay is down (BizHawk restarting): keep showing what was there.
+      }
+      setTimeout(pollMaint, 1000);
+    };
+    if (!DEMO) pollMaint();
+    return;
+  }
   const arrow = await loadArrow();
 
   let state = DEMO ? {
@@ -71,14 +105,14 @@
       s.text(4, 5, `${String((h % 12) || 12).padStart(2, " ")}:${m} ${h < 12 ? "AM" : "PM"}`);
       s.text(6, 8, day.slice(0, 10));
       s.text(1, 14, `TOTAL ${fmt(state.encounters).padStart(12)}`);
-      s.text(1, 16, `SHINIES ${fmt(state.shinies).padStart(10)}`);
+      s.text(1, 16, `SHINIES⁂ ${fmt(state.shinies).padStart(9)}`);
     } else if (CARD === "phone") {
       // The contact list: the latest shinies, newest first.
       const recent = String(state.recent || "").split(",").map(x => x.trim()).filter(Boolean).slice(0, 4);
       // Like the contact list: a name every other line from 2,4.
       recent.forEach((name, i) => s.text(2, 4 + i * 2, fit(name, 15)));
       if (!recent.length) s.text(2, 4, "NONE YET");
-      s.text(1, 14, "LATEST SHINIES");
+      s.text(1, 14, "LATEST SHINIES⁂");
       s.text(1, 16, fit(`${fmt(state.shinies)} IN ALL`, LINE));
     }
     gsc.draw(canvas, s, SCALE);
