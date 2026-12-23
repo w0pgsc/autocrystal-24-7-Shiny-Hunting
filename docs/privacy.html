@@ -12,24 +12,35 @@
 </head>
 <body>
 <h1>Privacy policy - AutoCrystal Shiny Clips</h1>
-<p>Last updated: 18 December 2026</p>
+<p>Last updated: 23 December 2026</p>
 
 <h2>What the tool is</h2>
 <p>"AutoCrystal Shiny Clips" is a small tool used only by the owner of the AutoCrystal 24/7 stream. It cuts clips of shiny
-Pokémon encounters from the stream and uploads them to the owner's own YouTube channel. It is not offered to other users.</p>
+Pokémon encounters from the stream, uploads them to the owner's own YouTube channel, keeps the stream's page up to date and
+answers commands in the stream's live chat. It is not offered to other users.</p>
 
 <h2>What it accesses</h2>
 <p>With the owner's permission (Google sign-in), the tool uses the YouTube Data API to:</p>
 <ul>
   <li>upload the clips as videos to the owner's channel;</li>
   <li>create the playlist "Shiny Encounters" on that channel and add the clips to it;</li>
-  <li>read the channel's own address, to link to the live stream in the video descriptions.</li>
+  <li>read the channel's own address and live stream, to link to the stream in the video descriptions;</li>
+  <li>set the title, description and thumbnail of the owner's own videos and live stream;</li>
+  <li>read the live chat of the owner's stream, to find commands like <code>!target</code> or <code>!nickname</code>, and post the answers there.</li>
 </ul>
-<p>It does not read, collect or store any data of viewers or of any other YouTube user.</p>
+<p>It reads nothing about viewers beyond the messages in that chat and the public name, channel ID and role (owner or moderator)
+that YouTube sends with them.</p>
 
 <h2>What is stored</h2>
-<p>The only thing stored is the sign-in token for the owner's channel, kept on the owner's own server so the tool can upload
-without a new sign-in each time. It is never shared, sold or sent anywhere except to Google's YouTube API.</p>
+<p>On the owner's own server:</p>
+<ul>
+  <li>the sign-in tokens, so the tool can work without a new sign-in each time. They are never shared, sold or sent anywhere
+  except to Google's YouTube API;</li>
+  <li>for each chat command: the command, the time, and the sender's public name, channel ID and role; for
+  <code>!nickname</code> also the suggested name. Other chat messages are not stored.</li>
+</ul>
+<p>When a suggested nickname is picked, it is shown with the public name of the person who suggested it, in the stream's chat
+and in the post on the stream's Discord server. Viewer data is not sold or used for anything else.</p>
 
 <h2>Removing access</h2>
 <p>The owner can withdraw the tool's access at any time at

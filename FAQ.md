@@ -26,8 +26,9 @@ Every number here comes from the game's own code (the [pokecrystal disassembly](
 
 **Time**
 - [Why is it so slow?](#why-is-it-so-slow)
+- [Does a shiny lead slow the hunt down?](#does-a-shiny-lead-slow-the-hunt-down)
 - [How long will it take?](#how-long-will-it-take)
-- [Why does the Bug-Catching Contest take decades?](#why-does-the-bug-catching-contest-take-decades)
+- [How does the bot hunt in the Bug-Catching Contest?](#how-does-the-bot-hunt-in-the-bug-catching-contest)
 - [What are swarms, and why does the bot answer the phone?](#what-are-swarms-and-why-does-the-bot-answer-the-phone)
 
 **The rules**
@@ -38,8 +39,9 @@ Every number here comes from the game's own code (the [pokecrystal disassembly](
 **The bot**
 - [Why does it go back to the same route so often?](#why-does-it-go-back-to-the-same-route-so-often)
 - [Why does it run from some wild Pokémon?](#why-does-it-run-from-some-wild-pokémon)
+- [Does the bot catch every shiny?](#does-the-bot-catch-every-shiny)
 - [Why does it keep fighting Youngster Joey?](#why-does-it-keep-fighting-youngster-joey)
-- [Why does the bot catch with a Caterpie and a Zubat in the first section?](#why-does-the-bot-catch-with-a-caterpie-and-a-zubat-in-the-first-section)
+- [Why does the bot catch with a Butterfree?](#why-does-the-bot-catch-with-a-butterfree)
 - [Can I run the bot myself?](#can-i-run-the-bot-myself)
 - [Where do I get notified about shinies?](#where-do-i-get-notified-about-shinies)
 
@@ -47,7 +49,7 @@ Every number here comes from the game's own code (the [pokecrystal disassembly](
 
 ### Is the stream really live?
 
-Yes. What you see is the game running right now, at normal speed. Nothing is recorded, sped up or cut. The in-game clock follows the real one, so it's night in the game when it's night where the bot runs.
+Yes. What you see is the game running right now, at normal speed. Nothing is recorded, sped up or cut. The in-game clock follows real time (CET), so it's night in the game when it's night there.
 
 ### Is anyone controlling the bot?
 
@@ -55,7 +57,8 @@ No. Once it's started, the bot makes every decision on its own:
 - it plays the story;
 - it picks where and when to hunt;
 - it builds its team, and replaces members when a better shiny comes along;
-- it trains, evolves, farms its own money, shops, heals and runs the PC.
+- it trains, evolves, farms its own money, shops, heals and runs the PC;
+- when it gets stuck, it finds its own way out.
 
 Nobody picks a route, a team member or a move during the run. What people decide are the rules it follows, written into its code beforehand, like "no breeding" or "the catcher is always the Butterfree line". The [README](README.md#nobodys-playing-the-bot-decides) lists every decision, and [How it works](HOW-IT-WORKS.md) explains how each one is made.
 
@@ -65,11 +68,15 @@ No. It's an unmodified English Pokémon Crystal. The bot presses buttons and rea
 
 ### Is the bot cheating?
 
-No. Every wild shiny is a real 1 in 8,192 encounter, met by walking, fishing or headbutting like you would. There are no resets for wild Pokémon, no savestates to retry an encounter and no fast-forward. The one exception is the handful of Pokémon the game gives you only once; see [Pokémon you only meet once](#what-about-pokémon-you-only-meet-once). A savestate is used only to recover from a crash of the PC or emulator.
+No. Every wild shiny is a real 1 in 8,192 encounter, met by walking, fishing or headbutting like you would. No savestates to retry an encounter, no fast-forward. A savestate is used only to recover from a crash of the PC or emulator.
+
+There are two places where it soft-resets, the way players do it, with a real save in the game and the game's own reset:
+- **Pokémon you only get once**, like the starter or Sudowoodo; see [Pokémon you only meet once](#what-about-pokémon-you-only-meet-once).
+- **Rounds of the Bug-Catching Contest** that end without a shiny; see [the contest](#how-does-the-bot-hunt-in-the-bug-catching-contest).
 
 ### What happens if a shiny runs away or faints?
 
-It's gone, like it would be for you. The hunt for that Pokémon starts again. The bot does a lot to stop that happening: it puts the shiny to sleep first, never risks a critical hit that could knock it out, and keeps throwing balls; see [How likely is the catch?](#how-likely-is-the-catch)
+It's gone, like it would be for you. The hunt for that Pokémon starts again. The bot does a lot to stop that happening: it puts the shiny to sleep first, doesn't attack it, and then throws balls until it's caught; see [How likely is the catch?](#how-likely-is-the-catch)
 
 Some Pokémon run away on their own: Teddiursa and Phanpy half the time, every turn they're awake; Unown 1 time in 10. Where those are hunted, a **Gastly** leads and uses **Mean Look** first, so they can't run at all; see [the trapper](HOW-IT-WORKS.md#the-trapper-gastly-for-the-ones-that-run-away).
 
@@ -162,11 +169,20 @@ The game's own formula, from `engine/items/item_effects.asm`:
 >
 > chance per ball = (catch value + 1) ÷ 256
 
-Two quirks matter:
+What that means for the bot:
 - Only **sleep and freeze** help. Paralysis, poison and burn were meant to add 5 but add nothing: a bug in Gen 2. That's why the bot always uses Sleep Powder.
-- Lowering HP helps a lot: at 40% HP the formula keeps 73% of the catch rate, at full HP a third.
+- Lowering HP helps less than you'd think: at full HP the formula keeps a third of the catch rate, at 40% HP 73% of it, but sleep's +10 stays the same and the bag holds up to 99 balls. So the bot puts the shiny to sleep and then **throws right away, without attacking it**. That saves minutes, and nothing can knock the shiny out.
 
-Example: a sleeping shiny Teddiursa (catch rate 120) at 40% HP takes an Ultra Ball **73%** of the time, a Poké Ball **39%**. A Scyther (catch rate 45) under the same conditions: Ultra Ball 30%.
+The chance per ball on a sleeping Pokémon at full HP:
+
+| | Poké Ball | Great Ball | Ultra Ball |
+|---|---|---|---|
+| Pidgey, Hoppip and other easy ones (255) | 38% | 38% | 38% |
+| Gastly (190) | 29% | 38% | 38% |
+| Teddiursa, Phanpy (120) | 20% | 28% | 36% |
+| Scyther (45) | 10% | 13% | 16% |
+
+If the shiny wakes up, it's put to sleep again. A dearer ball is only thrown when it saves at least one throw on average.
 
 ### How rare are perfect DVs, almost shinies and four of a kind?
 
@@ -182,25 +198,45 @@ Out of the 65,536 possible DV combinations:
 
 Because it's normal speed and every shiny is earned: about 150 encounters an hour, 1 in 8,192 each. A 30% Pokémon takes about a week of non-stop hunting, a 1% one over seven months. That's the point of the challenge.
 
+### Does a shiny lead slow the hunt down?
+
+A little. Your own shiny Pokémon sparkles every time it's sent out: the game plays the normal send-out animation, then the sparkle as a second one. It plays even with battle animations switched off. Measured frame by frame on the bot, it adds **90 frames, 1.5 seconds**, to every battle.
+
+On grass that turns 23.4 seconds an encounter into 24.9:
+
+| Lead | Encounters an hour |
+|---|---|
+| Regular | 154 |
+| Shiny | 144.5 |
+
+So a shiny lead costs about **9 encounters an hour**, 6%. The catcher leads about 18 hours a day (the trapper leads the Dark Cave mornings), so that's about **170 encounters a day**. At 1 in 8,192 a regular lead would find **one extra shiny about every 49 days**, about 7 or 8 a year. If both the catcher and the trapper are shiny, the sparkle plays around the clock: one shiny about every 37 days.
+
+The stream keeps the shiny lead anyway: the team is meant to be all shiny, and the regular catcher and trapper only stand in until shiny ones turn up (see [the catcher](#why-does-the-bot-catch-with-a-butterfree)).
+
 ### How long will it take?
 
-From simulating the bot's own planner 100 times with the game's real encounter tables, then rounding up for real life (lost shinies, downtime, the story and training):
+From a fresh start, on average:
 
-- **The wild Pokémon of all eight Johto gyms: about 7.3 years.** The luckiest tenth of runs are done in 5.7 years, the unluckiest take over 9.
-- **With the Bug-Catching Contest: about 29 years**, because Scyther and Pinsir alone take about 22.5 (below), and as the rules stand the Whitney section waits for them.
-- **The one-time Pokémon** add about 3 months of soft resets, most of it for Raikou and Entei.
+- **The first section** (everything before Falkner): about **923 days**.
+- **The whole challenge:** about **3,843 days**, ten and a half years.
 
-Each section's numbers, and every assumption, are in [the README](README.md#the-sections-and-how-long-they-take).
+That covers everything the bot does: the hunt for wild Pokémon, the soft resets, the Bug-Catching Contest, training, evolving and the story. It comes from simulating the bot's own plan with the game's real encounter tables, and from times measured on the stream and in test runs.
 
-### Why does the Bug-Catching Contest take decades?
+`!eta` in the YouTube chat gives the current estimate. It changes with every shiny. It assumes average luck and that no shiny gets away, and it can't include what isn't built yet (the stone evolutions, Raikou, Entei, Suicune, Ho-Oh, Lapras). Each section's numbers, and every assumption, are in [the README](README.md#the-sections-and-how-long-they-take).
+
+### How does the bot hunt in the Bug-Catching Contest?
 
 Scyther and Pinsir exist **only** in the Bug-Catching Contest in National Park, at 5% each:
 
-- it runs only on **Tuesday, Thursday and Saturday**, once a day;
-- it lasts **20 minutes**;
-- in the contest, **40% of steps** in the extra-tall grass meet something (20% elsewhere, against 10% on a normal route), so nearly all of it is battles: about **57 encounters a contest**.
+- it runs only on **Tuesday, Thursday and Saturday**;
+- a round lasts **20 minutes**;
+- in the contest, **40% of steps** in the extra-tall grass meet something (20% elsewhere, against 10% on a normal route), so nearly all of it is battles: about **57 encounters a round**.
 
-That's about **8,900 contest encounters a year**. One shiny Scyther needs 8,192 ÷ 0.05 = 163,840 on average: **about 18 years**. Both Scyther *and* Pinsir: **about 22.5 years** for half of all runs, 27.5 on average, 7 years for the luckiest tenth and 54 for the unluckiest. Without breeding there's no faster way, so the contest is the one place where the challenge's maths really bites.
+Played once a day, that's about 8,900 contest encounters a year. One shiny Scyther needs 8,192 ÷ 0.05 = 163,840 on average: about 18 years, and about 22.5 for both. That's why the bot doesn't play it once a day.
+
+The game only marks the day's contest as done when its results end, and it can't be saved during a round. So the bot **saves at the officer, plays a round, and soft resets** when the round ends with nothing caught: the contest is open again. It's a real in-game save and the game's own reset, the same rule as for the one-time Pokémon, with no savestates. It does this for **6 hours on every contest day**, about 15 rounds, then goes back to the hunt. A round with a catch is played to its end and saved at once.
+
+That's about **133,000 contest encounters a year**: **about 1.2 years** for one shiny Scyther on average, and for both Scyther *and* Pinsir **about 1.5 years** for half of all runs, 1.8 on average, 6 months for the luckiest tenth and 3.6 years for the unluckiest. They never hold up a gym: the contest days carry on in the later sections until both are caught. These are estimates from this arithmetic, and a round's real length hasn't been measured in the game yet.
 
 ### What are swarms, and why does the bot answer the phone?
 
@@ -214,7 +250,7 @@ Some trainers call to say a Pokémon is swarming. While the swarm lasts (until m
 
 How a call works, from the game's code: every 20, then 10, 5 and 3 minutes, there's a 50% chance of a call, from a random one of the numbers you have. It only rings where there's phone signal (not in caves). A swarm caller's call is either a rematch request or a **1 in 5** chance to start his swarm. Once he has asked for a rematch and is waiting for it, every call he makes is the 1 in 5 roll, so the bot lets him wait.
 
-For Yanma that's the difference between 819,200 encounters (1%) and 27,307 (30%). So the bot takes the swarm callers' numbers along with Joey's.
+For Yanma that's the difference between 819,200 encounters (1%) and 27,307 (30%). So the bot takes these trainers' numbers while it still needs their Pokémon. The other reason to pick up is the money: Joey's rematches pay for the Poké Balls.
 
 ## The rules
 
@@ -226,13 +262,15 @@ Without breeding some forms can't be finished: there's only one Eevee (from Bill
 
 ### What about Pokémon you only meet once?
 
-Some Pokémon appear once per game: Sudowoodo, the red Gyarados, the three Rocket HQ Electrodes, Raikou, Entei, Suicune, Lugia, Ho-Oh, and gifts like Eevee or Shuckle. Lapras comes back only on Fridays. With no resets they'd be shiny 1 time in 8,192, so for these the bot does what players do with their starter: it **soft-resets** until the shiny shows up.
+Some Pokémon appear once per game: the starter, Sudowoodo, the red Gyarados, the three Rocket HQ Electrodes, Raikou, Entei, Suicune, Lugia, Ho-Oh, and gifts like Eevee or Shuckle. Lapras comes back only on Fridays. With no resets they'd be shiny 1 time in 8,192, so for these the bot does what players do with their starter: it **soft-resets** until the shiny shows up.
 
-At normal speed that's about 8,192 resets of 15-25 seconds each, around **2 days per Pokémon** on average. The red Gyarados is always shiny, so it's free.
+At normal speed that's about 8,192 resets of about 50 seconds each, around **4.7 days per Pokémon** on average. The red Gyarados is always shiny, so it's free.
+
+The stream bot does this for the starter, gifts, Game Corner prizes and the ones that stand on the map, up to Snorlax and Lugia. Raikou, Entei, Suicune, Ho-Oh and the Friday Lapras aren't built yet.
 
 **Raikou and Entei are the exception.** Their DVs are rolled the first time you meet them and then kept, and after every reset they're somewhere new: Continue drops each on a random route, and they move every time you change maps. Each attempt means finding them again, about 5 minutes per beast, so the pair takes **about 2 months** rather than 4 days. (Suicune doesn't roam in Crystal: it waits at Tin Tower like any one-time Pokémon.) See [One-time Pokémon](README.md#one-time-pokémon).
 
-**Frame search** is the clever version from the [autocrystal user bot](https://github.com/w0pgsc/autocrystal-Shiny-Hunting-Toolkit). The game's random numbers change every frame, so pressing A on frame 1,000 or frame 1,001 rolls different DVs. Resetting with random delays keeps landing on the same few hundred results. Frame search instead tries every frame once, in order: save, press A, read the DVs as soon as they're rolled, load, next frame. It skips frames it can tell will roll the same DVs as the frame before. Nothing in the game is changed: every result is one the game would really give on that frame, the same idea speedrunners use for RNG manipulation. While it searches, the emulator runs as fast as it can, muted, and it finds about 4.4 new DV combinations a second, so a shiny takes about **30 minutes** instead of days.
+**Frame search** is a faster way, and **the stream doesn't use it**: it needs savestates and a sped-up game. It's part of the [autocrystal user bot](https://github.com/w0pgsc/autocrystal-Shiny-Hunting-Toolkit). Here's how it works. The game's random numbers change every frame, so pressing A on frame 1,000 or frame 1,001 rolls different DVs. Resetting with random delays keeps landing on the same few hundred results. Frame search instead tries every frame once, in order: save, press A, read the DVs as soon as they're rolled, load, next frame. It skips frames it can tell will roll the same DVs as the frame before. Nothing in the game is changed: every result is one the game would really give on that frame, the same idea speedrunners use for RNG manipulation. While it searches, the emulator runs as fast as it can, muted, and it finds about 4.4 new DV combinations a second, so a shiny takes about **30 minutes** instead of days.
 
 ### Why no Gengar, Machamp or Alakazam?
 
@@ -246,9 +284,18 @@ They evolve by trading. The bot plays alone, so trade evolutions are left out of
 Because that's where the maths sends it. For the whole section, the bot works out how to split each day's 6 morning, 8 day and 10 night hours between the spots, so that **the slowest Pokémon still needed** finishes as soon as possible.
 
 - **How it scores a spot:** shinies per hour = 3,600 ÷ seconds per encounter × the Pokémon's share there ÷ 8,192. Sprout Tower at night is 85% Gastly against 5% on the routes, so the night's Gastly hours go to the tower, even though the tower is slower (42 seconds an encounter against 23 on grass).
-- **Why it pays off:** at the start of the first section the plan finishes in about **938 days**. Splitting the hours evenly would take **3,686**.
-- **Why it repeats:** the plan only gives hours where they count. Before Falkner the mornings are almost all Dark Cave (Teddiursa, Dunsparce) and Route 46 (Phanpy), because those morning-only 5% Pokémon hold the whole section up.
-- **Why it isn't always the same:** where it goes is a dice roll weighted by those hours, rolled again when the time of day changes or after a catch. It also prefers routes with phone signal while it's waiting for Joey's call.
+- **Where it goes next:** to the place that's furthest behind its hours. After every catch, it plans again.
+- **It isn't always the same meadow:** on a route with several patches of grass, it picks one for the whole stay, and another the next time it hunts there.
+
+This is the plan for the first section, with nothing caught yet:
+
+| Time of day | Where the hours go |
+|---|---|
+| Morning (4-10 AM) | Dark Cave 50%, Route 46 43%, Route 31 7% |
+| Day (10 AM-6 PM) | Route 31 38%, Route 30 27%, Route 36 25%, Route 29 8%, Ruins of Alph 2% |
+| Night (6 PM-4 AM) | Route 31 52%, Sprout Tower 25%, Route 30 23% |
+
+The mornings go to Dark Cave and Route 46 because Teddiursa and Phanpy only appear then. During the day, Dark Cave waits until the routes have nothing left to catch. `!locationodds` in the YouTube chat shows the current plan.
 
 The details are in [How it works](HOW-IT-WORKS.md#1-where-to-hunt-the-planner).
 
@@ -269,63 +316,28 @@ Only the ones the living dex still needs, in this section or a later one. A shin
 <a name="why-does-it-keep-fighting-youngster-joey"></a>
 ### Why does it keep fighting Youngster Joey?
 
-Because he's the bot's only income before the first badge, and Poké Balls cost $200 each.
+Because he's the bot's main income before the first badge, and Poké Balls cost $200 each.
 
 - **What he pays:** a trainer's prize is 4 × his class's base × his last Pokémon's level. Joey's rematch is a Lv 4 Rattata: 4 × 4 × 4 = **$64** a win, plus **48 EXP** for the party.
-- **How often:** in places with phone signal a call comes about every 25 minutes, and 2 out of 3 of Joey's calls are a rematch request. That's up to about 35 rematches a day, around $2,200.
+- **How often:** in places with phone signal a call comes about every 27 minutes, and 2 out of 3 of Joey's calls are a rematch request. That's up to about 35 rematches a day, around $2,200.
 - **What it's saving for:** the bag is kept near **99 balls**, so a shiny with a hard catch rate never meets an empty bag. Once that's full, the bot keeps farming until it has a **$100,000** cushion, and stops once it's there.
 
 <a name="why-does-a-regular-caterpie-or-zubat-have-a-job"></a>
-### Why does the bot catch with a Caterpie and a Zubat in the first section?
+### Why does the bot catch with a Butterfree?
 
-Catching a shiny safely takes two things: it has to be **asleep**, and its HP has to be **low**, without ever knocking it out. Before Falkner, wild Pokémon go down to Lv 2, and no single Pokémon can do both jobs safely. So the bot uses two, picked by its own sums over every Pokémon it can meet before Falkner: 20 species, 45 species-and-level combinations.
+Because of **Sleep Powder**. Sleep is what helps a catch most safely: +10 out of 256 in the formula, while paralysis and poison add nothing (a Gen 2 bug), and a sleeping Pokémon can't attack or run away. Caterpie evolves at Lv 7, Metapod at Lv 10, and Butterfree learns Sleep Powder at Lv 15.
 
-**The catcher: Caterpie → Butterfree, for Sleep Powder**
+| | Butterfree | Gastly, Hoothoot, Poliwag |
+|---|---|---|
+| Sleep move | Sleep Powder, **75%** | Hypnosis, 60% |
+| Tries until it sleeps, on average | **1.33** | 1.67 |
+| Chance it takes 3 or more tries | **6%** | 16% |
 
-Sleep is the only status that helps the catch: +10 out of 256, while paralysis and poison add nothing (a Gen 2 bug). A sleeping Pokémon also can't attack or flee. Caterpie evolves at Lv 7, Metapod at Lv 10, and Butterfree learns **Sleep Powder at Lv 15**.
+Butterfree is also fast: the bot trains it until it moves before everything it still wants to catch there, so the shiny is asleep before it can do anything. After that it keeps gaining levels from the wild Pokémon it beats on the way, which only makes it faster and tougher.
 
-- **The best sleep move it can get:**
+**Gastly** does the job where a shiny can run away (Teddiursa, Phanpy, Unown), because it learns Mean Look; see [the trapper](HOW-IT-WORKS.md#the-trapper-gastly-for-the-ones-that-run-away). A **Zubat** comes along as a backup: if a shiny can't be put to sleep, its Leech Life lowers the HP without any risk of knocking it out ([why Zubat](HOW-IT-WORKS.md#why-zubat)).
 
-  | | Butterfree | Gastly, Hoothoot, Poliwag |
-  |---|---|---|
-  | Sleep move | Sleep Powder, **75%** | Hypnosis, 60% |
-  | Tries until it sleeps, on average | **1.33** | 1.67 |
-  | Chance it takes 3 or more tries | **6%** | 16% |
-
-- **It outspeeds everything:** a Lv 15 Butterfree has a Speed of about 28. The fastest target before Falkner, a Lv 6 Gastly with the best possible Speed, has 16. So Butterfree always moves first, and the shiny is asleep before it can act. On average it loses about 1% of its HP per catch; a Poliwag catcher would lose 4%.
-- **Why Butterfree doesn't weaken too:** a Lv 2 target has so little HP that almost any critical hit knocks it out, even Butterfree's Confusion. So weakening is the Zubat's job, and Butterfree is only *trained* to Lv 15, the first level where it outspeeds everything.
-- **Why it ends up far above Lv 15 anyway:** Butterfree leads the party, so it fights the wild Pokémon met on the walks between hunting spots, errands and story steps, unless the bot runs (see [why it runs](#why-does-it-run-from-some-wild-pokémon)). That's 100-200 knock-outs a day, mostly Lv 4 Rattata, each one a single hit and about as quick as running. On the stream that took it from Lv 15 to **Lv 39 in two weeks**. That's fine: the catcher only has to move first and land Sleep Powder, and every level makes it faster and tougher. The only thing it loses is safe weakening, which was never its job.
-
-**The weakener: Zubat, for Leech Life**
-
-The weakener needs a move weak enough to never knock out a target, that still hurts *every* target. The problem is **Gastly**: it's a Ghost, and Normal moves (Tackle, Scratch) do nothing to it. Zubat's **Leech Life** does a quarter damage to Gastly. That's tiny, but it's a hit that can't knock it out.
-
-| Weakener | Target levels it can bring down safely (of 45) |
-|---|---|
-| **Zubat** (Leech Life) | **45** |
-| Poliwag | 42 |
-| Hoothoot, Rattata, Pidgey, Ledyba, Spinarak, Caterpie | 41 (none of the Gastly) |
-
-Before every hit the bot works out the worst case: the **top damage roll**, a **critical hit** (×2 in Gen 2), every hit of a multi-hit move, and **25% on top**. It only uses the move if even that can't knock the shiny out.
-
-**Why Lv 8 to 10:** the bot scores each Zubat level by how many targets it can bring down to 40% HP safely, and how fast. A target counts fully if it takes 4 hits or fewer, less if it takes more. The bot then picks the **lowest level within 2% of the best score**: the score barely changes over a few levels, and a lower level means less training and less risk of a critical hit on a Lv 2 target. The Zubat's own Attack DV decides where that lands:
-
-| Zubat's Attack DV | Its level |
-|---|---|
-| 0-2 | Lv 10 |
-| 5-11 | Lv 9 |
-| 15 | Lv 8 |
-
-The weakener never fights Joey or other trainers: the EXP would push it past its level.
-
-**Regular for now, shiny as soon as possible**
-
-These two, and the trapper (a Gastly, for the shinies that can run away), are the only jobs a regular (non-shiny) Pokémon may do. The bot needs them from the first hours, long before any shiny turns up. The bot replaces them by itself:
-- **A shiny Caterpie, Metapod or Butterfree** is trained to Lv 15 and becomes the catcher.
-- **A shiny Zubat** is trained to its own best level and becomes the weakener.
-- **A shiny Gastly** is trained to Mean Look (Lv 13, or faster if needed) and becomes the trapper.
-
-The regular one goes into the PC at the next Pokémon Center. In later sections the targets are stronger, so the bot works the levels out again from that section's Pokémon.
+**Regular at first, shiny as soon as possible.** These three are the only jobs a regular (non-shiny) Pokémon may do. The bot needs them from the first hours, long before any shiny turns up. As soon as it catches a shiny Caterpie, Gastly or Zubat, it trains that one and swaps it in. The regular one goes into the PC.
 
 ### Can I run the bot myself?
 
@@ -333,4 +345,4 @@ Yes, both are open source. The [autocrystal user bot](https://github.com/w0pgsc/
 
 ### Where do I get notified about shinies?
 
-On the [Discord server](https://discord.gg/3PMwdtcM87): pick **Shinies** in Channels & Roles and you're pinged for every shiny the stream finds, in #shinies.
+On the [Discord server](https://discord.gg/xmR8YGtyCh). Pick your pings there: one for every shiny, one for clips, one for perfect DVs and one for new versions of the user bot.
