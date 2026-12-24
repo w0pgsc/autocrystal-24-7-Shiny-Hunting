@@ -105,6 +105,7 @@ for _, job in pairs(Warmup.stats.jobs) do assert(job.failures == 0) end
 
 local World = require "data.world"
 World.load(require "data.world_data")
+World.keep_moves = false      -- (a search is told by its tiles looked at: every one anew)
 local home = {map = World.key_of(World.HOME.name), x = World.HOME.x, y = World.HOME.y}
 local epoch, calls, seconds = 0, 0, 0
 memory = {hash_region = function() return tostring(epoch) end}

@@ -471,6 +471,7 @@ function M.score_spots(section, plan)
     local r = Planner.plan(need, all)
     local times = {}          -- species -> {[time] = true}
     for sp, list in pairs(all) do
+        Budget.check()
         times[sp] = {}
         for _, s in ipairs(list) do
             if s.time == "any" then for _, t in ipairs(Planner.TIMES) do times[sp][t] = true end
@@ -485,6 +486,7 @@ function M.score_spots(section, plan)
     end
     local out = {}
     for _, e in ipairs(r.spots) do
+        Budget.check()
         local species, onlyNow, exclusive, share = {}, {}, {}, 0
         for _, sp in ipairs(e.needed) do
             species[#species + 1] = sp
@@ -1062,7 +1064,7 @@ local function run(section, opts)
             if not r[1] or coroutine.status(co) == "dead" then result = r end
         end
         local function slice()
-            if not result and not Budget.exhausted() then resume() end
+            if not result and not Budget.exhausted() and not (Budget.busy and Budget.busy()) then resume() end
         end
         local function finished() return result ~= nil end
         -- (what's left of this frame - but for the pace that starts next,
@@ -1404,6 +1406,7 @@ local function run(section, opts)
             return Goals.plan(section, all, {allShiny = opts.allShiny}), all
         end)
         if interrupted then goto continue end
+        lap("thinking")
         caughtSince = {}        -- (what was caught till now is in this plan)
         M.tell_overlay(plan, opts)
         -- (the keepers' evolutions are stopped; friendship copies ride along
@@ -1608,7 +1611,9 @@ local function run(section, opts)
         local spot, scored, odds, planned = think(M.choose, section, plan, time, stay, skip)
         if interrupted then goto continue end
         if stay and spot and spot.id == stay then odds = nil end
+        lap("round: before the spot")
         M.save_need(section, plan)
+        lap("round: save_need")
         -- (the plan, each time it changes - after a catch)
         if planned then
             local text = M.describe_plan(scored, function(m) local k = key_of_const(m); return k and World.map(k).name or m end)
@@ -1757,6 +1762,7 @@ local function run(section, opts)
             end
             if want.done then pcall(want.done, moved and M.spot_label(moved, map_name) or nil, why) end
         end
+        lap("round: the spot")
         M.location_odds = M.odds_view(scored, time, skip, map_name)
         -- (what chat could do now: data/chat.lua asks before it opens a
         -- poll - the other spots with the most hours now, three at most)
@@ -1828,6 +1834,7 @@ local function run(section, opts)
             say(string.format("Picked where to hunt (planned: %s): %s - furthest behind its share.", table.concat(list, ", "),
                 M.spot_label(spot, map_name)))
         end
+        lap("round: chat's choices")
         curTargets = spot and spot.species or {}
         if opts.on_targets then pcall(opts.on_targets, curTargets) end
         local leadList = {}
@@ -1849,6 +1856,7 @@ local function run(section, opts)
                 end
             end
         end
+        lap("round: targets")
         if M.lead_for then
             local okL, changed = pcall(M.lead_for, leadList, spot)
             -- Both lead changes must take effect before the next walk.
@@ -1865,6 +1873,7 @@ local function run(section, opts)
             if M.lead_info and M.lead_info.changed then orderDue = true end
             if not okI then say("(Chat's lead: " .. tostring(info) .. ")") end
         end
+        lap("round: lead")
         if M.lead_want then
             local want = M.lead_want
             M.lead_want, mark.lead = nil, nil
@@ -1938,6 +1947,7 @@ local function run(section, opts)
             end
         end
         remind()
+        lap("round: rotation")
         if not spot then
             ground, leaving, advance = nil, nil, nil
             o.warmReturn, o.warmGoal = nil, nil
@@ -2028,6 +2038,7 @@ local function run(section, opts)
                 local okS, turned = pcall(M.on_spot, spot)
                 if okS and turned then orderDue = true end
             end
+            lap("round: on_spot")
             local walking = not (spot.method == "fish" or spot.method == "headbutt" or spot.method == "rocksmash")
             -- (the walking hunt's own set-up - the bike: on a copy of o, the
             -- round's pace walks only - review, 2026-11-15: opts.bike set on o
@@ -2085,7 +2096,9 @@ local function run(section, opts)
                     if interrupted then goto continue end
                 end
             end
+            lap("round: the ground")
             local ordered = check_order(orderDue or leadChanged)
+            lap("round: order")
             if leadChanged and ordered == false and check_order(true) == false then
                 return false, "could not put the new hunting lead in front"
             end
@@ -2132,6 +2145,7 @@ local function run(section, opts)
             end
             -- (1.2's walking pattern: a loop round the edge of the grass patch)
             -- (a new loop each round in a big patch: WalkLoop.pacer)
+            lap("round: said")
             local pacer = pair and WalkLoop.pacer(World, key, pair, flag)
             local battlesSeen = Walker.battles or 0
             -- (a loop tile it's still on its way to - from across the map,
@@ -2274,6 +2288,7 @@ local function run(section, opts)
                 end or nil
                 o.warmGoal = Walker.goal_tag and Walker.goal_tag({map = key, x = pair[1], y = pair[2]}) or nil
             end
+            lap("round: the loop")
             arm()
             if other_news() then seen = nil end
             snapshot(true)

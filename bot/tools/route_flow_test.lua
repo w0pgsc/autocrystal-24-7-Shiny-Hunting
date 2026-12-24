@@ -18,6 +18,7 @@ do
 end
 local World = require("data.world")
 World.load(require("data.world_data"))
+World.keep_moves = false      -- (a search is told by its tiles looked at: every one anew)
 local Budget = require("data.frame_budget")
 local epoch = "a"
 memory = {hash_region = function() return epoch end}

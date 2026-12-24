@@ -125,7 +125,10 @@ local RelayWatch = require("data.relay_watch")
 -- the overlay's posts make lots of short-lived strings and tables, and the
 -- collector cleaned them up in chunks of 40-70 ms inside a frame, 2026-12-19
 -- (generational mode didn't help - its major cycles are one big chunk).
-pcall(collectgarbage, "incremental", 100, 200, 10)
+-- (12-23, timed on the VPS: at 100/200 every KB of new tables paid for 0.1 ms
+-- of cleanup - 120 KB of planning or posting 10.3 ms, inside the frame. At
+-- 150/12 it is 0.9 ms, and the memory in use grows by 2 MB.)
+pcall(collectgarbage, "incremental", 150, 12, 10)
 local function fast_path(name)
     if package.config:sub(1, 1) == "/" then return "/dev/shm/autocrystal-" .. name end
     return Paths.log_path(name)
@@ -697,7 +700,8 @@ local function on_say(text)
     local stepNo = text:match("^(Story %d+/%d+): ")
     if step and stepNo then pcall(OverlayFeed.set_next, stepNo .. ": " .. step) end
     local target = text:match("^Training target: (.-)%.?$")
-    if target then pcall(OverlayFeed.set_next, "Training: " .. target) end
+    -- (without the margin: the game's font has no "+", and the level says it)
+    if target then pcall(OverlayFeed.set_next, "Training: " .. (target:gsub(" %(top Pokemon Lv %d+%)", ""):gsub(" %+%d+$", ""))) end
     -- after the story: the section's hunt is the goal; where / what evolves is next
     local sect = text:match("^The story's done up to .- %- now every shiny of (.-)%.?$")
     if sect then pcall(OverlayFeed.set_goal, "Every shiny of " .. sect) end
@@ -1012,7 +1016,8 @@ local function fact_berries()
     return string.format("%s berr%s picked so far - about %s a day.", commas(n), n == 1 and "y" or "ies",
         per >= 10 and string.format("%d", math.floor(per + 0.5)) or string.format("%.1f", per))
 end
-if not rec.berriesFrom then rec.berriesFrom = "2026-11-22" end   -- (picking began 2026-11-22)
+-- (the day this run began: counted for "about N berries a day")
+if not rec.berriesFrom or rec.berriesFrom == "2026-11-22" then rec.berriesFrom = os.date("%Y-%m-%d") end
 -- A one-time fix: on
 -- 2026-11-15 17:50 a wild Ditto on Route 34 transformed into the catcher
 -- Butterfree - a real shiny, its DVs copied - and the walker reported it
@@ -1479,7 +1484,10 @@ local function milestones(species, atk, def, spe, spc, shiny)
         end
     elseif since > 0 and 1 - dry(since) <= 1 / LUCK_ODDS then
         -- (a shiny soon after the last: since counts this one too)
-        on_say(string.format("A shiny only %s encounters after the last one - 1 in %s luck!", commas(since), one_in(1 - dry(since))))
+        local H = require("data.shiny_history")
+        if not H.loaded then pcall(H.load) end
+        on_say(string.format(H.entries[1] and "A shiny only %s encounters after the last one - 1 in %s luck!"
+            or "The first shiny after only %s encounters - 1 in %s luck!", commas(since), one_in(1 - dry(since))))
     end
     -- One species met a long time and never shiny: as its
     -- chance passes 20%, 10%, 5%, 1%, 0.1%. (Only species never shiny yet:

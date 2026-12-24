@@ -80,6 +80,7 @@ end
 function M.spots(need, spotsBySpecies)
     local byKey, list = {}, {}
     for sp, entries in pairs(spotsBySpecies) do
+        Budget.check()
         for _, s in ipairs(entries) do
             local times = s.time == "any" and M.TIMES or {s.time}
             for _, t in ipairs(times) do
@@ -211,11 +212,14 @@ local cache, cacheN = {}, 0
 function M.plan(need, spotsBySpecies)
     local parts = {}
     for sp, list in pairs(spotsBySpecies) do
+        Budget.check()
         for _, s in ipairs(list) do
             parts[#parts + 1] = table.concat({sp, M.spot_id(s), s.time, s.pct, s.rate or 10, need[sp] or 0}, "/")
         end
     end
+    Budget.check()
     table.sort(parts)
+    Budget.check()
     local key = (M.OWN_FIRST and "own|" or "") .. M.POWER .. "|" .. table.concat(parts, ",")
     if cache[key] then return cache[key] end
     local spots = M.spots(need, spotsBySpecies)

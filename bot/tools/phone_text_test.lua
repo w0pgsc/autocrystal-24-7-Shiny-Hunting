@@ -15,7 +15,8 @@ end}
 assert(wait.setup(0x54, 0))
 wait.register({RegisterROMHook = function(addr, fn) hooks[addr] = fn end})
 local menu, choice = false, false
-local screen = {menu_waiting = function() return menu end, yes_no = function() return choice end}
+local screen = {menu_waiting = function() return menu end, yes_no = function() return choice end,
+    yes_no_waiting = function() return menu and choice ~= nil end}
 local function step(addr)
     hooks[addr]()
     return wait.advance_text(screen)

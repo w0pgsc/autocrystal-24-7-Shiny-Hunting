@@ -723,7 +723,18 @@ local function sit_out_script(limit)
             M.callAt = os.time()        -- (data/position_watch.lua: a stand that was a phone call says so)
             if warm then warm.begin_call() end
         end
-        if phone and M.screen and not M.screen.menu_waiting() and not M.screen.yes_no() then
+        -- (a question in a call - Mom's "What about money? / Should I save it?", once a
+        -- new game: answered as story.lua answers it, NO without a rule; nobody
+        -- did, and the call stood there till the limit)
+        if M.screen and M.screen.yes_no_waiting() then
+            local St = package.loaded["data.story"]
+            local known = type(St) == "table" and St.answer and St.screen_text
+            local text = known and St.screen_text() or M.screen.text()
+            local yes = known and St.answer(text) or false
+            log(string.format("(A question in a script: %s - %s.)", text, yes and "YES" or "NO"))
+            M.screen.answer(yes, press)
+            n = n + 15
+        elseif phone and M.screen and not M.screen.menu_waiting() and not M.screen.yes_no() then
             -- A held button speeds letters. Alternate for a fresh edge
             -- even on the first frame of an unannounced waitbutton.
             if warm and Budget.enabled then warm.step(false, "Joey") end
@@ -2371,25 +2382,77 @@ local paused = nil
 
 -- The looks before a step (health, balls and room, TMs, held items,
 -- vitamins) while the hunt paces: what they go by - the party's and the
--- bag's bytes, the map, the battles so far, what the walk may do. The same
--- as at the last look that found nothing to do: not again on every tile
--- (each pace ends one walk and starts the next: twice a tile, 10-20 ms a
--- frame on the stream's VPS, 2026-12-22). A full look every LOOK_SECONDS all
--- the same - the retries go by time. nil: can't say, look.
+-- bag's bytes, the map, the battles so far, what the walk may do. A look
+-- that found nothing to do isn't made again until one of those changes (each
+-- pace ends one walk and starts the next: twice a tile, 10-20 ms a frame on
+-- the stream's VPS, 2026-12-22) - or M.LOOK_SECONDS are over: the retries go
+-- by time. nil: can't say, look at everything.
+-- And not all in one frame: once the frame has had M.LOOK_SHARE seconds of
+-- the bot's own work, what's left waits for the next tile (142 late frames
+-- in four hours, 2026-12-23) - for M.LOOK_WAITS frames at most, then one a
+-- frame all the same. The party's health never waits after a battle or
+-- anything else that changed it.
 M.LOOK_SECONDS = 5
+M.LOOK_SHARE = 0.004
+M.LOOK_WAITS = 3
 local LOOKED = {{0xDCD7, 0x128}, {0xD84E, 0x100}}     -- (count + 6 party structs; money, badges, TMs, items, balls)
-local quietLook = nil
+-- (key: as below; party: its share of it, at the last look at the party's
+-- health; done: the looks made since the key changed; since: the time slot
+-- they began in; waits: frames in a row something was put off)
+local looks = {done = {}, waits = 0}
 local function look_key(goal, opts, map)
     if not goal.pacing or map ~= goal.map or M.healing or M._supplying or State.gs_where then return nil end
     if not (Budget.enabled and memory and memory.hash_region) then return nil end
-    local t = {map, tostring(M.battles), tostring(opts.catch), tostring(opts.trainee), tostring(opts.noSupply),
-        tostring(goal.onMoving ~= nil), os.time() // M.LOOK_SECONDS}
+    local t = {map, tostring(M.battles), tostring(opts.catch), tostring(opts.trainee), tostring(opts.noSupply)}
+    local party
     for _, r in ipairs(LOOKED) do
         local ok, h = pcall(memory.hash_region, r[1] - 0xC000, r[2], "WRAM")
         if not ok or type(h) ~= "string" then return nil end
         t[#t + 1] = h
+        party = party or table.concat(t, "|")
     end
-    return table.concat(t, "|")
+    return table.concat(t, "|"), party
+end
+-- Before a step's looks: what changed since the last ones is due again.
+local function looks_due(key, party, thinking)
+    local slot = os.time() // M.LOOK_SECONDS
+    if looks.key ~= key then
+        looks.key, looks.done, looks.since = key, {}, slot
+    elseif looks.since ~= slot and looks.done.party and looks.done.supply and looks.done.tms and looks.done.held then
+        looks.done, looks.since = {}, slot
+    end
+    looks.changed = looks.party ~= party
+    -- (the balls it wants differ while the round is thought out)
+    if looks.thinking ~= thinking then looks.thinking, looks.done.supply = thinking, nil end
+    looks.put_off, looks.ran = false, false
+end
+-- Whether look `name` is made now. key nil: every one, every time.
+local function look_now(key, name)
+    if not key then return true end
+    if looks.done[name] then return false end
+    if not (name == "party" and looks.changed) and Budget.spent and Budget.spent() >= M.LOOK_SHARE
+        and (looks.waits < M.LOOK_WAITS or looks.ran) then
+        looks.put_off = true
+        return false
+    end
+    looks.ran = true
+    return true
+end
+local function looked_at(key, name, party)
+    if not key then return end
+    looks.done[name] = true
+    if party then looks.party = party end
+end
+-- After them: anything done changed the bytes - then they're all due again.
+local function looks_over(key, goal, opts)
+    if not key then return end
+    if looks.ran then
+        looks.waits = 0
+        if look_key(goal, opts, State.where().map) ~= key then looks.key = nil end
+    elseif looks.put_off and looks.frame ~= Budget.tick then
+        looks.waits = looks.waits + 1
+    end
+    looks.frame = Budget.tick
 end
 
 function M.go(goal, opts)
@@ -2450,60 +2513,70 @@ function M.go(goal, opts)
             say(#near > 0 and ("Trainers in line with that tile: " .. table.concat(near, "; ")) or "No trainer in the data is in line with that tile.")
         end
         if stop then return false, stop end
-        local look = look_key(goal, opts, where0.map)
-        if look and look == quietLook then goto looked end
+        local look, lookParty = look_key(goal, opts, where0.map)
+        if look then looks_due(look, lookParty, goal.onMoving ~= nil) end
         -- (the lead low on HP, someone poisoned: a Center in reach, else
         -- the bag - not while already on the way to a Center or Mart)
-        if M.bag and not M.healing then
-            stop = look_after_party(hpState, opts, say, flag)
-            if stop then return false, stop end
+        if look_now(look, "party") then
+            if M.bag and not M.healing then
+                stop = look_after_party(hpState, opts, say, flag)
+                if stop then return false, stop end
+            end
+            looked_at(look, "party", lookParty)
         end
         Budget.lap("party health")
-        if M.supply and opts.catch and not M.healing and not M._supplying and not opts.noSupply then
-            local C = package.loaded["data.contest"]
-            if not (C and C.running and C.running()) then
-                local okS, what = pcall(M.supply.short, goal.pacing and goal.onMoving ~= nil and where0.map == goal.map)
-                if okS and what then
-                    M._supplying = true
-                    local okF, stopF, did = pcall(M.supply.fix, opts, what, say)
-                    M._supplying = false
-                    -- (an error in the trip: the Center's flags back - else the
-                    -- walks after it would never heal; review, 2026-11-16)
-                    if not okF then M.healing = false; M._cutFetching = false end
-                    if okF and stopF then return false, stopF end
-                    if not okF then say("(Getting balls / box room went wrong: " .. tostring(stopF) .. ")") end
-                    if okF and did then goto continue end     -- (somewhere else now: plan again)
+        if look_now(look, "supply") then
+            if M.supply and opts.catch and not M.healing and not M._supplying and not opts.noSupply then
+                local C = package.loaded["data.contest"]
+                if not (C and C.running and C.running()) then
+                    local okS, what = pcall(M.supply.short, goal.pacing and goal.onMoving ~= nil and where0.map == goal.map)
+                    if okS and what then
+                        M._supplying = true
+                        local okF, stopF, did = pcall(M.supply.fix, opts, what, say)
+                        M._supplying = false
+                        -- (an error in the trip: the Center's flags back - else the
+                        -- walks after it would never heal; review, 2026-11-16)
+                        if not okF then M.healing = false; M._cutFetching = false end
+                        if okF and stopF then return false, stopF end
+                        if not okF then say("(Getting balls / box room went wrong: " .. tostring(stopF) .. ")") end
+                        if okF and did then goto continue end     -- (somewhere else now: plan again)
+                    end
                 end
             end
+            looked_at(look, "supply")
         end
         -- (TMs: taught before the next step when the TM pocket or a
         -- fighter changed - M.tms, set by play; not on a Center / Mart
         -- trip, not in the Bug Contest)
         Budget.lap("supply")
-        if M.tms and not M.healing and not M._supplying and not opts.noSupply then
-            local C = package.loaded["data.contest"]
-            if not (C and C.running and C.running()) then
-                local okT, why = pcall(M.tms, say)
-                if not okT then say("(TM teaching went wrong: " .. tostring(why) .. ")") end
-            end
-        end
-        Budget.lap("TMs")
-        if M.held and not M.healing and not M._supplying and not opts.noSupply then
-            local C = package.loaded["data.contest"]
-            if not (C and C.running and C.running()) then
-                local okH, why = pcall(M.held, say)
-                if not okH then say("(Held items went wrong: " .. tostring(why) .. ")") end
-                -- (vitamins and PP Ups: used once in the bag - M.boost, set by play)
-                if M.boost then
-                    local okB, whyB = pcall(M.boost, say)
-                    if not okB then say("(Vitamins / PP Ups went wrong: " .. tostring(whyB) .. ")") end
+        if look_now(look, "tms") then
+            if M.tms and not M.healing and not M._supplying and not opts.noSupply then
+                local C = package.loaded["data.contest"]
+                if not (C and C.running and C.running()) then
+                    local okT, why = pcall(M.tms, say)
+                    if not okT then say("(TM teaching went wrong: " .. tostring(why) .. ")") end
                 end
             end
+            looked_at(look, "tms")
         end
+        Budget.lap("TMs")
+        if look_now(look, "held") then
+            if M.held and not M.healing and not M._supplying and not opts.noSupply then
+                local C = package.loaded["data.contest"]
+                if not (C and C.running and C.running()) then
+                    local okH, why = pcall(M.held, say)
+                    if not okH then say("(Held items went wrong: " .. tostring(why) .. ")") end
+                    -- (vitamins and PP Ups: used once in the bag - M.boost, set by play)
+                    if M.boost then
+                        local okB, whyB = pcall(M.boost, say)
+                        if not okB then say("(Vitamins / PP Ups went wrong: " .. tostring(whyB) .. ")") end
+                    end
+                end
+            end
+            looked_at(look, "held")
+        end
+        looks_over(look, goal, opts)
         Budget.lap("held items")
-        -- (nothing done and nothing changed: that's what "nothing to do" looks like)
-        quietLook = look ~= nil and look_key(goal, opts, State.where().map) == look and look or nil
-        ::looked::
         -- (right past a Center's door with PP low: in for a top-up)
         if topup_ok(goal, opts) then
             local tw = State.where()

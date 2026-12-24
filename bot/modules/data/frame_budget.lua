@@ -46,6 +46,12 @@ M.notes = {}
 -- NLua exposes the host's monotonic, high-resolution timer through luanet.
 -- Restricted hosts may hide the CLR bridge.
 local function timer()
+    -- (Linux: os.clock - fine enough there, and a look costs 1.5 us; through
+    -- luanet it was 9 us, and M.check() looks at every tile of a search)
+    if package.config:sub(1, 1) == "/" then
+        print("Frame budget clock: os.clock")
+        return os.clock
+    end
     local ok, stopwatch = pcall(function()
         pcall(luanet.load_assembly, "System")
         return luanet.import_type("System.Diagnostics.Stopwatch").StartNew()
@@ -162,6 +168,21 @@ function M.lap(name)
         lateParts[#lateParts + 1] = string.format("%s %.1f", name, (now - lapAt) * 1000)
     end
     lapAt = now
+end
+-- Seconds of this frame the bot's own work has used so far (its frame-end
+-- jobs along with it). 0 while nobody measures.
+function M.spent()
+    return lateFrom and cpu() - lateFrom + (M.frameEnd or 0) or 0
+end
+-- A frame whose frame-end jobs took long already (the overlay's feed: 5-14 ms
+-- on the VPS, every few seconds): the background plans leave this one out -
+-- never two in a row, they have to get on.
+M.BUSY = 0.004
+local skipped = -10
+function M.busy()
+    if (M.frameEnd or 0) < M.BUSY or ticks == skipped + 1 then return false end
+    skipped = ticks
+    return true
 end
 -- A background coroutine's slice: coroutine.resume, timed.
 function M.resume(co, name)
@@ -313,7 +334,7 @@ local function install()
         -- (idle itself looks at the clock - only once it has something to
         -- do: a look isn't free, and most frames there's nothing)
         local idle, before = M.idle, cpu()
-        if idle and M.enabled and not pumping then
+        if idle and M.enabled and not pumping and not M.busy() then
             pumping = true
             local ok, err = pcall(idle)
             pumping = false

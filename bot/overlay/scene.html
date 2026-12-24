@@ -386,6 +386,11 @@
     if (key !== streakPump.key) streakPump = { key, at: performance.now() };
     badges.push({ text: "x" + st.n, right, row });
   }
+  // "TOTODILE SHINY" - the sparkles alone where the word doesn't fit.
+  const shinyName = (m, room) => {
+    const n = up(name(m.species));
+    return !m.shiny ? n : (n + " SHINY").length <= room ? n + " SHINY" : n + "⁂";
+  };
   const divider = (col, top, bottom) => { for (let row = top; row <= bottom; row++) s.put(col, row, GSC.CHARS["│"], 0); };
   const previous = n => (state.encounters || []).slice(1, 1 + n);
 
@@ -434,7 +439,7 @@
     const l = x + A.x, top = y + A.y, bottom = y + A.y + A.h - 1, textW = A.w - 1;
     const c = cur();
     if (c) {
-      const lines = [up(name(c.species)) + (c.shiny ? " SHINY" : ""), ...statLines(c), c.item ? up(c.item) : "NO ITEM"];
+      const lines = [shinyName(c, textW), ...statLines(c), c.item ? up(c.item) : "NO ITEM"];
       const ly = bottom - lines.length + 1;
       lines.forEach((t, i) => s.text(l, ly + i, t.slice(0, textW)));
       // At the panels' own pixel size (crisp; 0.75 of the old 3x would make
@@ -460,7 +465,7 @@
       const ry = listTop + i * step;
       // Two lines: the held item after the DVs where it fits, else after the
       // name, else left out (a narrow list area).
-      const nm = up(name(m.species)) + (m.shiny ? " SHINY" : ""), room = br - tx;
+      const room = br - tx, nm = shinyName(m, room);
       const item = m.item ? " " + up(m.item) : "";
       const lines = step >= 4
         ? [nm, dvs(m)].concat(m.item ? [up(m.item)] : [])
@@ -494,10 +499,12 @@
   // it), or the water while surfing. Two columns - the left one fills
   // first - each Pokemon its party icon, name and odds. ▶ marks the targets.
   // opts.oneCol: one column, the whole width (the info bar's card).
+  // (while soft resetting, here.now is the save's time for a few seconds after every reset)
+  const todOf = here => (has(here.statics) && state.time_of_day) || here.now || state.time_of_day;
   function wild(x, y, w, h, opts = {}) {
     const l = x + 2, r = x + w - 2;
     const here = state.here || {};
-    const tod = here.now || state.time_of_day;
+    const tod = todOf(here);
     const surf = here.kind === "surf", fish = here.kind === "fish", tree = here.kind === "tree";
     const where = up(state.location || "HERE");
     const when = tod ? " " + (TOD_WORD[tod] || tod) : "";
@@ -677,7 +684,10 @@
     });
   }
   function wildPanel(x, y, w, h, p) {
-    const cards = [...wildCards(), ...(has(state.party) ? [teamCard] : [])];
+    // (no team yet while the starter is soft-reset for: only the one just picked up)
+    const starter = has(state.here && state.here.statics) && state.here.statics.some(m => [152, 155, 158].includes(m.species));
+    const team = has(state.party) && !(starter && !state.party.some(m => m.shiny));
+    const cards = [...wildCards(), ...(team ? [teamCard] : [])];
     // (?wildcard=N: that card held, for a look at it)
     const held = params.get("wildcard");
     if (held != null) { cards[Math.max(0, Math.min(cards.length - 1, Math.floor(Number(held)) || 0))](x, y, w, h, {}); return; }
@@ -1000,7 +1010,7 @@
   const RARE_DEMO_SINCE = Date.now() / 1000 - (2 * 3600 + 14 * 60 + 25);
   function rareHere() {
     const here = state.here || {};
-    const tod = here.now || state.time_of_day;
+    const tod = todOf(here);
     const byTime = here[{ MORN: "morn", DAY: "day", NITE: "nite" }[tod]];
     const list = (here.kind === "surf" ? here.water : (byTime && byTime.length ? byTime : here.list)) || [];
     // (no counts from the bot - the demo: every one counts as needed)

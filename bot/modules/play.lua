@@ -384,7 +384,7 @@ function M.run(dir, s, hooks)
     end
     -- The result comes before on_shiny refreshes the overlay.
     Walker.on_catch_result = function(r)
-        if r.shiny and r.outcome == "caught" and section and not r.phase then
+        if r.shiny and (r.outcome == "caught" or r.outcome == "received") and section and not r.phase then
             pcall(function()
                 local owned = Collection.all()
                 -- Still in the contest slot until judging, outside party and boxes.
@@ -1534,7 +1534,7 @@ function M.run(dir, s, hooks)
         Walker.extra_catch = nil
     end
     SoftReset.on_catch_result = function(r)
-        if hooks.on_catch_result then pcall(hooks.on_catch_result, r) end
+        pcall(Walker.on_catch_result, r)      -- (with the phase's new count)
         if type(r) == "table" and r.shiny and r.outcome ~= "fled" and walkOpts.on_shiny then
             pcall(walkOpts.on_shiny, nil, nil, true)
         end

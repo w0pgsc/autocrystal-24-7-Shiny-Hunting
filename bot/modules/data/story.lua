@@ -1309,7 +1309,85 @@ end
 
 -- Play the steps in order, skipping the done ones. opts: the walker's
 -- (say, flags...). Returns true when all are done, or false and why.
+-- Where an action walks to, for the walks planned ahead - nil: not known
+-- beforehand (a gift's ball, a boulder).
+local function goal_of(a, from)
+    if a.go then return {map = key(a.go[1]), x = a.go[2], y = a.go[3]} end
+    if a.talk then
+        local mk = key(a.talk[1])
+        local _, o = find_object(mk, a.talk[2])
+        return o and {map = mk, tiles = World.talk_spots(mk, o[1], o[2])}
+    end
+    if a.puzzle then return {map = key(a.puzzle[1]), tiles = {{a.puzzle[2], a.puzzle[3], "Up"}}} end
+    local wild = a.train or a.roles or a.catch
+    if type(wild) == "table" and wild.map and World.pace_pair then
+        local mk = key(wild.map)
+        local g = World.pace_pair(mk, from, State.flag_checker(World.data.flags), wild.near)
+        return g and {map = mk, x = g[1], y = g[2]}
+    end
+end
+-- The walks of the story, planned in the background (data/warmup.lua)
+-- while the one before them or its talk goes on: from here to this
+-- action's place, from there to the next two actions', and to the Center
+-- nearest each. Again whenever the story moves on (a flag set - an item
+-- picked up, a trainer beaten): the way is asked for anew then.
+M.AHEAD = 2
+local AHEAD_JOB = "story: the walks ahead"
+local function plan_ahead(steps, i, n, opts)
+    local ok, Warmup = pcall(require, "data.warmup")
+    if not (ok and type(Warmup) == "table" and Warmup.register and Walker.warm_walk and World.route_stamp) then return end
+    local list = {}
+    for k = i, #steps do
+        local s = steps[k]
+        if k == i or not (s.testOnly and opts.shinyOnly) then
+            for j, a in ipairs(s.actions) do
+                if k > i or j >= n then list[#list + 1] = {a = a, step = s, now = k == i} end
+            end
+        end
+        if #list > 12 then break end
+    end
+    -- (each state of the story once: a soft reset goes through the same two
+    -- every time, and even walks known already took most of a frame)
+    local planned, current = {}, nil
+    local function key_now()
+        local w = State.where()
+        if not (w and w.map and World.data.maps[w.map]) then return end
+        local stamp = World.route_stamp()
+        return stamp and stamp .. "|" .. i .. "|" .. n
+    end
+    Warmup.register(AHEAD_JOB, function()
+        current = key_now()
+        local w = State.where()
+        local from, walks = {map = w.map, x = w.x, y = w.y, face = State.facing()}, 0
+        for _, e in ipairs(list) do
+            if walks > M.AHEAD then break end
+            local okG, goal
+            if e.now or not M.is_done(e.step) then okG, goal = pcall(goal_of, e.a, from) end
+            if okG and goal then
+                walks = walks + 1
+                local path = Walker.warm_walk(from, goal, opts)
+                local last = path and path[#path]
+                if last then from = {map = last.map, x = last.x, y = last.y, face = last.dir} end
+                if Walker.warm_errands then Walker.warm_errands(from, opts) end
+            end
+        end
+        if current then planned[current] = true end
+    end, function(catching)
+        if catching then return end
+        local now = key_now()
+        if now and not planned[now] then return now end
+    end, true)
+end
+
+local run_steps
 function M.run(steps, opts)
+    local out = table.pack(pcall(run_steps, steps, opts))
+    local Warmup = package.loaded["data.warmup"]
+    if type(Warmup) == "table" and Warmup.unregister then Warmup.unregister(AHEAD_JOB) end
+    if not out[1] then error(out[2], 0) end
+    return table.unpack(out, 2, out.n)
+end
+run_steps = function(steps, opts)
     local say = opts.say or log
     opts.script = function() return M.run_script({say = say}) end
     -- (only story progress counts as "past it": an event flag or a map's
@@ -1346,7 +1424,7 @@ function M.run(steps, opts)
             while try < limit do
                 try = try + 1
                 local failed = nil
-                for _, a in ipairs(step.actions) do
+                for n, a in ipairs(step.actions) do
                     -- (a.skipIf: a flag that makes this action needless - an
                     -- Elite Four member beaten; a.skipIn: maps it can't be
                     -- done from - training from inside the walled-in E4
@@ -1358,6 +1436,7 @@ function M.run(steps, opts)
                         for _, nm in ipairs(a.skipIn) do if nm == here then skip = true end end
                     end
                     if not skip then
+                        pcall(plan_ahead, steps, i, n, opts)
                         local ok, why = act(a, opts, say, step)
                         if not ok then failed = why; break end
                     end

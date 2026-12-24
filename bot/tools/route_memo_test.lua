@@ -2,6 +2,7 @@ package.path = "bot/modules/?.lua;bot/modules/data/?.lua;" .. package.path
 local World = require "data.world"
 local data = require "data.world_data"
 World.load(data)
+World.keep_moves = false      -- (a search is told by its tiles looked at: every one anew)
 local now = os.time()
 os.time = function() return now end
 local epoch = 0

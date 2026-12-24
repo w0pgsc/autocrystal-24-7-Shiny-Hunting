@@ -729,7 +729,8 @@ local function frame_now() return (type(emu) == "table" and emu.framecount) and 
 function M.note_encounter(species, atk, def, spe, spc, isShiny, itemName)
     drop_unbuilt()
     local f0 = frame_now()
-    holdUntil = f0 and (f0 + M.REVEAL_FRAMES) or nil
+    -- (a gift has no battle intro to wait for: shown the moment it's received)
+    holdUntil = f0 and not AutocrystalGiftReceived and (f0 + M.REVEAL_FRAMES) or nil
     if type(species) ~= "number" or species < 1 or species > 251 then return end
     local item = (itemName and itemName ~= "(no item)" and itemName ~= "-") and itemName or nil
 

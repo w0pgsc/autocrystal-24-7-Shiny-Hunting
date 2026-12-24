@@ -675,7 +675,8 @@ end
 -- first). The giver's talk is left right there and the game reset: no
 -- waiting through the rest of it - Elm's speech after Totodile took ~25 s of
 -- a 53 s reset. A shiny (or a not-quite-right gift) goes on as before.
-local function gift_landed(spec, before)
+-- on_shiny(slot): called once, the moment a shiny one is in.
+local function gift_landed(spec, before, on_shiny)
     local last, same = nil, 0
     return function()
         local n = r(A.partyCount)
@@ -686,7 +687,9 @@ local function gift_landed(spec, before)
         if same < 2 then return false end
         if spec.species and s.species ~= spec.species then return false end
         if spec.kind == "egg" and s.listSpecies ~= EGG then return false end
-        return not C.shiny(s.atkdef, s.spespc)
+        if not C.shiny(s.atkdef, s.spespc) then return true end
+        if on_shiny then on_shiny(s); on_shiny = nil end
+        return false
     end
 end
 
@@ -775,7 +778,20 @@ function M.gift_until_shiny(spec, opts)
         if M.JITTER and M.JITTER > 0 then require("data.rng_enabler").enable_randomness(M.JITTER) end
         local before = r(A.partyCount)
         local ids = party_ids()
-        landed = gift_landed(spec, before)
+        -- (told to the launcher as soon as it's in: a shiny one's giver talks on for half a minute)
+        local reported, landedAt = false, nil
+        local function report(s)
+            if reported then return end
+            reported, landedAt = true, os.time()
+            if not M.on_encounter then return end
+            local d, shiny = s.dvs or {}, C.shiny(s.atkdef, s.spespc)
+            -- (it's in the party: the overlay shows it at once, no battle to wait for)
+            AutocrystalGiftReceived = true
+            -- ("gift": it's ours already - no "trying to catch it" in the chat)
+            pcall(M.on_encounter, s.species, s.level, d[1], d[2], d[3], d[4], shiny, shiny and "gift" or nil)
+            AutocrystalGiftReceived = nil
+        end
+        landed = gift_landed(spec, before, report)
         local Nick = require("data.nickname")
         Nick.last, Nick.no_row = nil, true
         local clip = {talk = os.time()}
@@ -808,13 +824,9 @@ function M.gift_until_shiny(spec, opts)
         if spec.kind == "egg" and m.listSpecies ~= EGG then return false, "the " .. label .. " came out as no egg - not resetting" end
         local shown = spec.species and label or string.format("%s (%s)", label, name_of(sp))
         local shiny = C.shiny(m.atkdef, m.spespc)
-        if M.on_encounter then
-            local d = m.dvs or {}
-            -- ("gift": it's ours already - no "trying to catch it" in the chat)
-            pcall(M.on_encounter, sp, m.level, d[1], d[2], d[3], d[4], shiny, shiny and "gift" or nil)
-        end
+        report(m)
         local named = Nick.last and Nick.last.species == sp and Nick.last or {}
-        clip.named = named.at or os.time()
+        clip.named = named.at or landedAt or os.time()
         if shiny and spec.kind ~= "egg" and M.show_off then
             autosave()
             local okV, at, left = pcall(M.show_off, before + 1, {say = say})

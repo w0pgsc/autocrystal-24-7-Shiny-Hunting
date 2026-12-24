@@ -228,6 +228,7 @@ local reach_cache = {}   -- M.reachable's floods, by flag state (see there)
 -- the ones round where people stand right now. legs / nolegs: a trip's way
 -- on from each map it crosses, and trips with no way, for starts nearby.
 local trips, legs, nolegs, edgeCache, flows, flowTick
+local known = {order = {}}      -- (each tile's moves, once worked out: M.known_moves)
 local routes, pairsCache, spotsCache, unreachable
 local union_ids = setmetatable({}, {__mode = "k"})
 local function route_cache() return {by = {}, ring = {}, slot = 0} end
@@ -236,6 +237,7 @@ function M.load(data)
     M.data = data
     legs, nolegs, edgeCache = {ring = {}}, {}, {order = {}}
     flows, flowTick = {}, 0
+    known = {order = {}}
     trips = route_cache()
     cache = {}
     reach_cache = {}
@@ -1009,6 +1011,123 @@ local function route_costs(opts)
     return costsOf
 end
 
+-- Each tile's moves are kept from one search to the next: working them out was most of
+-- what a route cost (2,800 tiles for a walk over four maps, and nearly the
+-- same ones again after every item picked up). What they depend on: the
+-- map data, the options in `sig`, the story's gates on the map and the ones
+-- next to it, and those maps' people and scene triggers (costs_for, asked
+-- anew for every search). Where one of these changed, only the
+-- tiles that look at it are forgotten.
+-- known_moves(opts, costsOf) -> f(map, x, y): M.moves' own list - not to be changed.
+-- peek: only maps kept already (a look at the whole world would push out
+-- the ones the walks use).
+M.KNOWN_MAPS = 40           -- (maps kept, per set of options)
+M.keep_moves = true         -- (false: every tile looked at anew - the tests compare)
+local function gate_bits(key, flag)
+    local bits, name = {}, M.data.maps[key].name
+    for i, gates in ipairs({M.OPEN_IF, M.WARP_IF, M.WARP_FORCE}) do
+        for tile, g in pairs(gates[name] or {}) do bits[#bits + 1] = i .. tile .. (flag and flag(g) and "1" or "0") end
+    end
+    table.sort(bits)
+    return table.concat(bits, " ")
+end
+-- The tiles whose wall or extra cost isn't the same any more: f(x, y) for each.
+local function changed_tiles(old, new, f)
+    for i = 1, 2 do
+        local a, b = old[i], new[i]
+        for k, v in pairs(a) do
+            if b[k] ~= v then local x, y = k:match("(-?%d+),(-?%d+)"); f(tonumber(x), tonumber(y)) end
+        end
+        for k in pairs(b) do
+            if a[k] == nil then local x, y = k:match("(-?%d+),(-?%d+)"); f(tonumber(x), tonumber(y)) end
+        end
+    end
+end
+local function has_ice(key)
+    local m = M.data.maps[key]
+    if m.icy == nil then
+        m.icy = false
+        for _, c in ipairs(grid(key)) do if ICE[c] then m.icy = true; break end end
+    end
+    return m.icy
+end
+local function known_moves(opts, costsOf, peek)
+    if not M.keep_moves then
+        return function(k, x, y) return M.moves(k, x, y, costsOf, opts) end
+    end
+    local sig = ""
+    for _, k in ipairs({"surf", "cut", "whirl", "falls", "noslide", "trainers", "pacing"}) do sig = sig .. (opts[k] and "1" or "0") end
+    local maps, looks = {}, 0
+    -- (a map with people's real places, and the ones next to it: looked at
+    -- anew, those change by the second)
+    local function live(key)
+        if not opts.live then return false end
+        if opts.live[key] then return true end
+        for _, c in pairs(M.data.maps[key].conn) do if opts.live[c[1]] then return true end end
+        return false
+    end
+    local function open(key)
+        if live(key) or peek and not known[sig .. key] then return false end
+        local m = M.data.maps[key]
+        local W, H = m.w * 2, m.h * 2
+        local now, bits = {{key, costsOf(key)}}, gate_bits(key, opts.flag)
+        for _, c in pairs(m.conn) do
+            if M.data.maps[c[1]] then
+                now[#now + 1] = {c[1], costsOf(c[1])}
+                bits = bits .. "|" .. gate_bits(c[1], opts.flag)
+            end
+        end
+        local id = sig .. key
+        local e = known[id]
+        if not e then
+            e = {tiles = {}, version = 0}
+            known[id] = e
+            known.order[#known.order + 1] = id
+            if #known.order > M.KNOWN_MAPS then known[table.remove(known.order, 1)] = nil end
+        elseif e.bits ~= bits then
+            e.tiles, e.version = {}, e.version + 1
+        else
+            local all, drop, any = false, e.tiles, false
+            for i, c in ipairs(now) do
+                local N = M.data.maps[c[1]]
+                changed_tiles({e.costs[i][2], e.costs[i][3]}, {c[2], c[3]}, function(x, y)
+                    any = true
+                    if i > 1 then
+                        -- (the next map's: seen from here only at its edge)
+                        if x < 2 or y < 2 or x >= N.w * 2 - 2 or y >= N.h * 2 - 2 then all = true end
+                    elseif has_ice(key) then all = true
+                    else
+                        for d = -2, 2 do
+                            if x + d >= 0 and x + d < W then drop[y * W + x + d] = nil end
+                            drop[(y + d) * W + x] = nil
+                        end
+                    end
+                end)
+            end
+            if any then e.version = e.version + 1 end
+            if all then e.tiles = {} end
+        end
+        e.costs, e.bits = now, bits
+        return {e = e, W = W, tiles = e.tiles, version = e.version}
+    end
+    return function(key, x, y)
+        local mine = maps[key]
+        if mine == nil then mine = open(key); maps[key] = mine end
+        if not mine then return M.moves(key, x, y, costsOf, opts) end
+        local i = y * mine.W + x
+        local out = mine.tiles[i]
+        if out then
+            looks = looks + 1
+            if looks % 8 == 0 then Budget.check() end
+            return out
+        end
+        out = M.moves(key, x, y, costsOf, opts)
+        -- (frames may have passed: only kept if nothing changed meanwhile)
+        if mine.e.version == mine.version then mine.tiles[i] = out end
+        return out
+    end
+end
+
 local function search(start, goal, opts)
     if opts.slack then return route_once(start, goal, opts, opts.slack) end
     local path, why = route_once(start, goal, opts, 2)
@@ -1374,6 +1493,9 @@ function M.route(start, goal, opts, ask)
     if not ask then
         local step, cost = next_tile(start, goal, opts)
         if step then return step, cost end
+        -- (a background plan of many walks, all known already: a look at the
+        -- clock before each - the answers alone are a millisecond or two)
+        if Budget.worker then Budget.check() end
     end
     local state = stamp()
     if not state then
@@ -1439,12 +1561,7 @@ function M.reach_from(start, goal, opts)
     if not sm then return true end
     local si = start.y * sm.w * 2 + start.x
     if not (c and c.sig == sig and now - c.t <= 30 and c.vis[start.map] and c.vis[start.map][si]) then
-        local costCache = {}
-        local function costsOf(k)
-            local cc = costCache[k]
-            if not cc then local b, e = costs_for(k, opts); cc = {b, e}; costCache[k] = cc end
-            return cc[1], cc[2]
-        end
+        local movesOf = known_moves(opts, route_costs(opts))
         local vis = {}
         local qk, qx, qy, head = {}, {}, {}, 1
         local function push(k, x, y)
@@ -1461,7 +1578,7 @@ function M.reach_from(start, goal, opts)
         while head <= #qk do
             local k, x, y = qk[head], qx[head], qy[head]
             head = head + 1
-            for _, mv in ipairs(M.moves(k, x, y, costsOf, opts)) do push(mv.map, mv.x, mv.y) end
+            for _, mv in ipairs(movesOf(k, x, y)) do push(mv.map, mv.x, mv.y) end
         end
         c = {sig = sig, t = now, vis = vis}
         compMemo = c
@@ -1487,7 +1604,7 @@ route_once = function(start, goal, opts, slack)
     local function allowed(k)
         return fromStart[k] and toGoal[k] and fromStart[k] + toGoal[k] <= best + slack
     end
-    local costsOf = route_costs(opts)
+    local movesOf = known_moves(opts, route_costs(opts))
     local gx, gy = goal.x, goal.y
     if not gx and goal.tiles then gx, gy = goal.tiles[1][1], goal.tiles[1][2] end
     local function h(k, x, y)
@@ -1497,44 +1614,68 @@ route_once = function(start, goal, opts, slack)
     -- (The way you're heading is part of where you are: a turn costs a
     -- little, so of the equally short ways it takes the straightest -
     -- not a staircase of left-down-left-down.)
+    -- (a tile is one number - its map's, then its place on it - times 8,
+    -- plus the way faced: a text for each was half of what a search cost)
     local turn = M.COST.turn
-    local function id(k, x, y, dir) return k .. "|" .. x .. "," .. y .. "|" .. (dir or "") end
-    local startId = id(start.map, start.x, start.y, start.face)
+    local nos, keys, widths, may, count = {}, {}, {}, {}, 0
+    local function no(k)
+        local n = nos[k]
+        if not n then
+            count = count + 1
+            n = count
+            nos[k], keys[n], widths[n], may[n] = n, k, M.data.maps[k].w * 2, allowed(k) and true or false
+        end
+        return n
+    end
+    local FACE, SPAN = {Up = 1, Down = 2, Left = 3, Right = 4}, 1 << 20
+    local function tile_id(k, x, y) local n = no(k); return (n * SPAN + y * widths[n] + x) * 8 end
+    local goalNo = no(goal.map)
+    local startTile = tile_id(start.map, start.x, start.y)
+    local startId = startTile + (FACE[start.face] or 0)
     -- Facing can save at most one turn on the next step. A more
     -- expensive arrival can never catch up, even on a warp.
-    local cheapest = {[id(start.map, start.x, start.y)] = 0}
-    local dist, prev = {[startId] = 0}, {}
+    local cheapest = {[startTile] = 0}
+    local dist, from, by = {[startId] = 0}, {}, {}
     local open = {}
-    heap_push(open, {h(start.map, start.x, start.y), start.map, start.x, start.y, start.face, 0})
+    heap_push(open, {h(start.map, start.x, start.y), startId, 0})
     local expanded = 0
     while #open > 0 do
         local cur = heap_pop(open)
-        local k, x, y, dir = cur[2], cur[3], cur[4], cur[5]
-        local cid = id(k, x, y, dir)
+        local cid = cur[2]
+        local dir = cid % 8
+        local tid = cid - dir
         local d = dist[cid]
-        if cur[6] <= d and d <= cheapest[id(k, x, y)] + turn then   -- (not superseded by a cheaper way here; g kept as is - no float drift)
+        if cur[3] <= d and d <= cheapest[tid] + turn then   -- (not superseded by a cheaper way here; g kept as is - no float drift)
             expanded = expanded + 1
             if M._stats then M._stats.exp = M._stats.exp + 1 end
-            if k == goal.map and goalTiles[x .. "," .. y] then
-                local path, at = {}, cid
-                while prev[at] do
-                    table.insert(path, 1, prev[at].move)
-                    at = prev[at].from
+            local t = tid // 8
+            local n = t // SPAN
+            local at, W = t % SPAN, widths[n]
+            local x, y = at % W, at // W
+            if n == goalNo and goalTiles[x .. "," .. y] then
+                local back, path = {}, {}
+                while from[cid] do
+                    back[#back + 1] = by[cid]
+                    cid = from[cid]
                 end
+                for i = #back, 1, -1 do path[#path + 1] = copy(back[i]) end
                 return path, d
             end
             if expanded > (opts.limit or 200000) then return nil, "gave up (searched too far)" end
-            for _, mv in ipairs(M.moves(k, x, y, costsOf, opts)) do
-                if allowed(mv.map) then
-                    local nid = id(mv.map, mv.x, mv.y, mv.dir)
-                    local nd = d + mv.cost + ((dir and dir ~= mv.dir) and turn or 0)
-                    local tile = id(mv.map, mv.x, mv.y)
+            local list = movesOf(keys[n], x, y)
+            for i = 1, #list do
+                local mv = list[i]
+                local mn = nos[mv.map] or no(mv.map)
+                if may[mn] then
+                    local face = FACE[mv.dir]
+                    local tile = (mn * SPAN + mv.y * widths[mn] + mv.x) * 8
+                    local nid = tile + face
+                    local nd = d + mv.cost + ((dir ~= 0 and dir ~= face) and turn or 0)
                     local low = cheapest[tile]
                     if (not low or nd <= low + turn) and (dist[nid] == nil or nd < dist[nid]) then
                         if not low or nd < low then cheapest[tile] = nd end
-                        dist[nid] = nd
-                        prev[nid] = {from = cid, move = mv}
-                        heap_push(open, {nd + h(mv.map, mv.x, mv.y), mv.map, mv.x, mv.y, mv.dir, nd})
+                        dist[nid], from[nid], by[nid] = nd, cid, mv
+                        heap_push(open, {mn == goalNo and nd + math.abs(mv.x - gx) + math.abs(mv.y - gy) or nd, nid, nd})
                     end
                 end
             end
@@ -1660,6 +1801,7 @@ local function flood(flag, surf, cut, from, covered)
         if not c then local b, e = costs_for(k, {flag = flag}); c = {b, e}; costCache[k] = c end
         return c[1], c[2]
     end
+    local movesOf = known_moves(opts, costsOf, true)
     local vis = {}
     local qk, qx, qy, head = {}, {}, {}, 1
     local function push(k, x, y)
@@ -1680,7 +1822,7 @@ local function flood(flag, surf, cut, from, covered)
     while head <= #qk do
         local k, x, y = qk[head], qx[head], qy[head]
         head = head + 1
-        for _, mv in ipairs(M.moves(k, x, y, costsOf, opts)) do push(mv.map, mv.x, mv.y) end
+        for _, mv in ipairs(movesOf(k, x, y)) do push(mv.map, mv.x, mv.y) end
     end
     return vis
 end
