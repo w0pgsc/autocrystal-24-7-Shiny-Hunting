@@ -2,7 +2,6 @@ package.path = "bot/modules/?.lua;bot/modules/data/?.lua;" .. package.path
 local Hunt = require "data.hunt"
 local Items = require "data.items"
 local Warmup = require "data.warmup"
-local Sweet = require "data.sweet_spot"
 local function reject() error("unexpected side effect") end
 math.random, joypad = reject, {set = reject}
 local now, hour, minute = "NITE", 3, 54
@@ -15,7 +14,7 @@ local state = {
 }
 local maps = {a = {const = "A"}, b = {const = "B",
     objs = {{4, 5, [9] = "gift"}}, gifts = {{"gift", {"TM_TEST"}, "GOT", "MORN", "TUESDAY"}}}}
-local routes, pairsFound, scores = 0, 0, 0
+local routes, pairsFound = 0, 0
 local world = {
     data = {maps = maps, flags = {}}, map = function(k) return maps[k] end,
     map_distances = function() return {a = 0, b = 1} end,
@@ -40,19 +39,6 @@ Hunt.setup(world, state, {warm_walk=function(start, goal)
 end}, {}, {}, reject)
 Hunt.warm_lead = function() leads = leads + 1 end
 Hunt.rotation_items = Items
-local mon = {species = 1, level = 3, moves = {1}, dvs = {12, 34}}
-local main, targets = {}, {{species = 1, low = 2, high = 3}}
-local data = {species = {{{50,50,50,50,50,50}, 1, 1}}, learn = {}}
-local fighter = {
-    weaken_move = function() scores = scores + 1 return 1, 1 end,
-    expected = function() return 2 end,
-}
-Sweet.setup(data, fighter)
-local function score() return table.pack(Sweet.second_score(mon, main, targets)) end
-local cold = score()
-Sweet.setup(data, fighter)
-local warmed
-Hunt.warm_second = function(i) if i == 1 then warmed = score() end end
 local spot = {map = "B", method = "surf"}
 local function snapshot(value)
     if type(value) ~= "table" then return tostring(value) end
@@ -61,38 +47,28 @@ local function snapshot(value)
     table.sort(entries)
     return "{" .. table.concat(entries, ",") .. "}"
 end
-local inputs = {maps, here, spot, mon, main, targets, data}
+local inputs = {maps, here, spot}
 local original = snapshot(inputs)
 -- The spot's own tile, while it hunts there: where its trips are planned from.
 local function anchor() return here.map == "a" and {map = "a", x = 1, y = 2} or nil end
 -- The way to the next spot - its tiles, the walk, a TM on the way - is
 -- planned as soon as the spot is known, hours before the change; who leads
--- and the second catcher's score only in its last minutes.
+-- only in its last minutes.
 Hunt.prepare_rotation("nite", {map = "A"}, spot, nil, anchor)
 for i = 1, 20 do Warmup.step() end
 assert(not Warmup.pending() and walks == 1 and pairsFound == 1 and routes == 1)
-assert(leads == 0 and not warmed)
+assert(leads == 0)
 minute = 55
 assert(Warmup.pending())
 for i = 1, 20 do Warmup.step() end
-assert(snapshot(inputs) == original and walks == 1 and leads == 1 and warmed)
+assert(snapshot(inputs) == original and walks == 1 and leads == 1)
 assert(not Warmup.pending() and pairsFound == 1 and routes == 1)
 for _, job in pairs(Warmup.stats.jobs) do assert(job.failures == 0) end
 assert(#Items.tms_left(state.flag_checker()) == 0)
 hour, minute, now = 4, 0, "MORN"
 assert(not Warmup.pending())
 assert(not Items.tm_trip({say = reject}) and routes == 2, "warm-up skipped the live TM")
-local n = scores
-local live = score()
-assert(scores == n and cold.n == 3)
-for i = 1, 3 do assert(cold[i] == warmed[i] and live[i] == cold[i]) end
-assert(next(main) == nil and mon.level == 3 and mon.moves[1] == 1 and mon.dvs[1] == 12)
-assert(spot.method == "surf" and here.x == 1 and targets[1].low == 2)
-fighter.badgeTypes = {}
-score()
-assert(scores > n)
-main["1:2"], main["1:3"] = true, true
-assert(score()[1] == nil)
+assert(spot.method == "surf" and here.x == 1)
 for _, t in ipairs({{"MORN", 9}, {"DAY", 17}}) do
     now, hour, minute = t[1], t[2], 54
     Hunt.prepare_rotation(now:lower(), {map = "A"}, spot, nil, anchor)

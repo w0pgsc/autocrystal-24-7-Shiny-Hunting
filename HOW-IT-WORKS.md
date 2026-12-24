@@ -8,7 +8,7 @@ The [README](README.md) gives the overview, the [FAQ](FAQ.md) the odds. This pag
 
 - [1. Where to Hunt: the Planner](#1-where-to-hunt-the-planner)
 - [2. Picking a Spot](#2-picking-a-spot)
-- [3. The Catching Crew: Butterfree, Gastly and Zubat](#3-the-catching-crew-butterfree-gastly-and-zubat)
+- [3. The Catching Crew: Butterfree and Gastly](#3-the-catching-crew-butterfree-and-gastly)
   - [The trapper: Gastly, for the ones that run away](#the-trapper-gastly-for-the-ones-that-run-away)
 - [4. Catching a Shiny, Turn by Turn](#4-catching-a-shiny-turn-by-turn)
 - [5. Battles](#5-battles)
@@ -107,11 +107,11 @@ The plan says how many hours of a time of day each spot should get, not when. Th
 
 `!locationodds` in the YouTube chat answers with the current shares.
 
-## 3. The Catching Crew: Butterfree, Gastly and Zubat
+## 3. The Catching Crew: Butterfree and Gastly
 
 *(`modules/data/team.lua`, `sweet_spot.lua`)*
 
-To catch a shiny, the bot puts it to **sleep** and throws balls. **Butterfree** does that for almost everything. **Gastly** does it for the ones that can run away. A **Zubat** is the backup for a shiny that can't be put to sleep.
+To catch a shiny, the bot puts it to **sleep** and throws balls. **Butterfree** does that for almost everything. **Gastly** does it for the ones that can run away.
 
 ### Why sleep, and why Sleep Powder
 
@@ -129,20 +129,6 @@ Every missed try is a turn the shiny can hurt the catcher, and in the wild a tur
 
 **It doesn't stay there.** Butterfree leads the party, so it fights every wild Pokémon met on the walks between spots, errands and story steps that the bot doesn't run from ([section 6](#6-running-from-wild-pokémon) has the run rules). Nothing is lost: a higher level only makes it faster and harder to hurt.
 
-### Why Zubat
-
-The backup needs a move weak enough to never knock out even a Lv 2 target, but one that still hurts everything. The catch: **Gastly is a Ghost**, and Normal moves (Tackle, Scratch) do nothing to it. Zubat's **Leech Life** (Bug, 20 power) does a quarter damage to Gastly. That's tiny, but it's a hit that can't knock it out.
-
-| Candidate | Target levels it can weaken safely (of 45 before Falkner) |
-|---|---|
-| **Zubat** (Leech Life) | **45** |
-| Poliwag | 42 |
-| Hoothoot, Rattata, Pidgey, Ledyba, Spinarak, Caterpie | 41 (no Gastly) |
-
-Before Falkner it's trained to **Lv 8 to 10**, depending on its Attack DV: high enough to do the job in a few hits, low enough that a critical hit doesn't knock out a Lv 2 target. In the second section its best level moves up to **Lv 12**, where it learns **Bite**. It's **never sent into other fights** (Joey, trainers), since the EXP would push it past its level.
-
-**Why it's only the backup:** weakening first used to be the normal way. But sleep already adds so much in Gen 2 that lower HP saves only a few balls, while the chip damage and the switching took minutes. A sleeping shiny Pidgey once took four.
-
 ### The trapper: Gastly, for the ones that run away
 
 Some wild Pokémon run away on their own. The game keeps three lists (`data/wild/flee_mons.asm`) and checks them every turn, right before the wild Pokémon acts (`TryEnemyFlee`):
@@ -157,7 +143,7 @@ It **can't run** while it's asleep or frozen, while it's caught in Wrap or Fire 
 
 Sleep alone isn't enough. Sleep Powder misses 1 time in 4, and after a miss a Teddiursa runs half the time: that's **about 1 in 7 lost before it's even asleep**, and the same again every time it wakes up. All told, roughly **1 in 4 or 5** shiny Teddiursa or Phanpy would get away. At 1 in 8,192 that's too many.
 
-So the team gets a **trapper**: a **Gastly**. It knows Hypnosis from Lv 1 and learns **Mean Look at Lv 13**. It's picked only while the section still needs a Pokémon that can run away, before the specialists (so a shiny Gastly isn't used up as a fighter). Like the catcher and the Zubat, it may be a **regular** Pokémon until a shiny one can take over: the story catches a regular Gastly on Route 31 at night (5% of encounters there), right after the catchers are trained, so Butterfree's Sleep Powder can catch it the careful way (the starter's Normal moves can't touch a Ghost). If it's daytime, the hunt goes for one at night. A shiny Gastly takes over at the next Pokémon Center and only leads once it knows Mean Look; until then the catcher leads, as if there were no trapper. The trapper only takes a party slot while a target that runs away is hunted, or while it trains to Mean Look. Otherwise it waits in the box, so the future catcher and the HM slave keep their places.
+So the team gets a **trapper**: a **Gastly**. It knows Hypnosis from Lv 1 and learns **Mean Look at Lv 13**. It's picked only while the section still needs a Pokémon that can run away, before the specialists (so a shiny Gastly isn't used up as a fighter). Like the catcher, it may be a **regular** Pokémon until a shiny one can take over: the story catches a regular Gastly on Route 31 at night (5% of encounters there), right after the catcher is trained, so Butterfree's Sleep Powder can catch it the careful way (the starter's Normal moves can't touch a Ghost). If it's daytime, the hunt goes for one at night. A shiny Gastly takes over at the next Pokémon Center and only leads once it knows Mean Look; until then the catcher leads, as if there were no trapper. The trapper only takes a party slot while a target that runs away is hunted, or while it trains to Mean Look. Otherwise it waits in the box, so the future catcher and the HM slave keep their places.
 
 **How far it's trained: speed.** Mean Look has to come first. When the wild Pokémon is the faster one, the game checks for running away at the very start of the turn, before ours moves. So the trapper is trained to Lv 13, **or to the level where it outspeeds every Pokémon that can run away still needed in the section** (at its highest level there, with the best Speed DV), whichever is higher. After that it gets no more EXP, and it never comes in as a switch-training partner. Night Shade at Lv 21 does no harm: the trapper never attacks a target that can run away. The section ahead decides the level:
 
@@ -201,7 +187,7 @@ Every turn, in this order:
    - **every hit** of a multi-hit move,
    - and **25% on top** as a margin.
 
-   The move also must not poison, burn, confuse or trap the shiny (damage after the turn), or lock ours into using it again. If the one out can't do that, the Zubat is switched in. If nobody can, balls.
+   The move also must not poison, burn, confuse or trap the shiny (damage after the turn), or lock ours into using it again. If the one out can't do that, a teammate that can is switched in. If nobody can, balls.
 
 **Which ball:** the bot works out how many throws each ball in the bag would take on average, and throws the **cheapest one that's less than one throw worse than the best**. A sleeping Teddiursa takes 5 Poké Balls, 3.6 Great Balls or 2.8 Ultra Balls on average, so it gets the Great Ball. A Pidgey takes 2.6 of any of them, so it gets the Poké Ball. A Level Ball counts with its real bonus for the levels, a Lure Ball with its bonus for fishing. Never a Master Ball.
 
@@ -268,8 +254,7 @@ The bot doesn't keep "the four hardest hits". It keeps a set of four that works 
 **Locked moves never go:**
 - an HM move, for anyone;
 - the catcher's sleep move (a more accurate one takes its place);
-- the trapper's Mean Look and sleep move;
-- the Zubat's weakest hit, its Leech Life.
+- the trapper's Mean Look and sleep move.
 
 Level-up moves turned down are gone for good, since Crystal has no Move Reminder.
 
@@ -334,7 +319,7 @@ Fixed-damage moves (Seismic Toss, Sonic Boom, Super Fang) don't count as super e
 
     Ilex gives about 58% of the best rate: training it to Lv 34 there would take about 3.8 hours instead of 2.2, for about one mushroom. The mushrooms come with the shiny hunt in Ilex anyway (section 10). The switch is there if wanted: a section's `grind` map in `sections.lua` takes all the training, a swarm still first.
 - **Only fights worth the time:** on a training spot the bot knows its EXP a minute. A fight is only worth it if its EXP beats what the extra seconds over a run (about 4) earn there on average; otherwise it runs. A Lv 35 trainee gets about 16 EXP from a Lv 2 Rattata alone, or 8 shared, while the 10 to 15 extra seconds are worth about 30 on that spot, so it runs. A Lv 5 Bellsprout in one Gust is about 46 EXP, so it fights. And a trainee that can't hurt the wild one never lets a teammate switch into one that can poison, paralyse or put it to sleep: a Gastly's Hypnosis kept the teammate asleep for 7 turns, for half of a Lv 5 Gastly's EXP.
-- **Who never comes in for EXP:** the Zubat, the trapper and the headbutter. More levels would take the Zubat past its safe level, the trapper past the one it needs and the Slowpoke into a Slowbro too early.
+- **Who never comes in for EXP:** the trapper and the headbutter. More levels would take the trapper past the one it needs and the Slowpoke into a Slowbro too early.
 
 ### The gym leader, and the rival
 
@@ -366,7 +351,7 @@ Fixed-damage moves (Seismic Toss, Sonic Boom, Super Fang) don't count as super e
   - **rarity**: half of log₂(30 ÷ its best encounter chance): 0 for a 30% Pokémon, 1.3 for a 5% one or rarer (capped at 5%: a 1% Dunsparce, a weak fighter, otherwise benched Feraligatr on rarity alone); the starter (never found wild) counts 1. A rare shiny beats a common one of the same strength.
 - **A new team only when it's 8% better**, so it doesn't swap over small differences. A change means a trip to a Pokémon Center: the PC swap, then training the newcomer.
 - **The HM slave** has to learn Cut at least; then a point for each HM the story needs, half for Fly, a quarter for Flash, and a bit for being a weak fighter. In practice: the first shiny Sentret (as Furret), replaced only by a shiny Krabby (as Kingler: Cut, Surf, Strength and Whirlpool).
-- **The catcher, the trapper and the Zubat** follow their own rules (section 3): the Butterfree line, the Gastly line and Zubat only, a shiny replacing a regular one.
+- **The catcher and the trapper** follow their own rules (section 3): the Butterfree line and the Gastly line only, a shiny replacing a regular one.
 
 ## 9. Healing and Potions
 
@@ -386,7 +371,7 @@ After every battle, if the lead is under **30% HP** or anyone has a status:
 
 **PP:** out of PP in every attack (or the catcher out of its sleep move): the nearest Center, however far. Two or more at half their PP or less, or the lead down to its **last 3 PP** in its attacks: a Center within 150 steps. A lead that nearly has no PP left can't win alone any more, so without this it runs from most fights as "not worth it".
 
-**Walking right past a Center:** when a walk passes within **2 steps of a Center's door**, the bot pops in if the lead is under **60% of its PP or HP**, anyone else is under **50%** of either, or anyone has fainted (a fresh catch on its way to the PC doesn't count). It costs about 15 seconds and saves walking back later. Two examples: Zubat had spent all its Bite PP, walked through Violet City past the Center, and ran out of Leech Life one fight later on Route 31; and Croconaw, the training partner, walked past the Violet Center at about 30% HP and was sent back there after one fight.
+**Walking right past a Center:** when a walk passes within **2 steps of a Center's door**, the bot pops in if the lead is under **60% of its PP or HP**, anyone else is under **50%** of either, or anyone has fainted (a fresh catch on its way to the PC doesn't count). It costs about 15 seconds and saves walking back later. An example: Croconaw, the training partner, walked past the Violet Center at about 30% HP and was sent back there after one fight.
 
 **Potions in battle**, only in battles it can't or won't run from:
 - the one out is at **25% HP or less**;
@@ -560,7 +545,7 @@ The log says e.g. *"Gave Pink Bow to Ursaring to hold (its Normal hits +10%, +9%
 - **Never a shiny released:** the only release is a regular Pokémon caught for its item ([Big Mushrooms](#from-the-second-section-big-mushrooms-and-the-phone)), never a shiny, an egg or one still holding something. In every other visit, in a Pokémon's PC menu (WITHDRAW or DEPOSIT, STATS, RELEASE, CANCEL), A is pressed only with the cursor on the first entry; every YES/NO at the PC is answered NO; and the species under the cursor is checked before anything happens.
 - **Evolutions** happen one at a time: the spare copy is fetched from the PC, put in front, and trained on [the map with the most EXP a second for it](#7-training), until it evolves on its own level-up.
 - **Which copy goes how far:** with several copies of a species, the one that will train fastest gets the evolution with the most levels to train (Pidgeot at Lv 36 before Pidgeotto at 18), and the slowest stays as it is. "Fastest" is the **EXP it still needs to reach its line's target level ÷ its attacking stat (base + DV)**, using the better of Attack and Special of what it becomes. The EXP comes from the species' growth rate, the game's own table, and the copy's real EXP. The attacking stat is how fast it wins. A Lv 5 Poliwag with Attack DV 15 needs 11,600 EXP to Lv 25 over 80 = 145; a Lv 9 one with DV 2 needs 11,316 over 67 = 169, so the strong one goes further even though it's 4 levels behind. A Lv 20 Pidgey with DV 2 and a Lv 5 one with DV 15 come out about even on the way to Lv 36. A stone step trains no levels, so Poliwhirl (Lv 25) and Poliwrath (Lv 25, then a Water Stone) tie; then the one that holds up the gym gets the faster copy. **With a friendship evolution ahead** (Crobat), a copy already at 220 friendship is the one that evolves, and on a tie the friendlier one does. Two Lv 22 Golbats at 255 and 156 friendship: the 255 one becomes Crobat at its next level-up, while the 156 one would need many more levels. Once a copy is in training it stays the one in training until it's done, so the bot doesn't swap copies as the levels change.
-- **The backup stays a Zubat.** It's always the copy of its species that doesn't evolve, so other Zubats, or new catches, become Golbat and Crobat. Its evolution is also stopped with B in every section, as a safety net: it gets no EXP past Lv 10 anyway. The trapper may evolve: it never attacks, and a Haunter keeps Mean Look and Hypnosis. Without this, the Zubat was once put on the way to Crobat, trained past its level, and a Lv 2 Zubat had to be trained as the new one.
+- **The trapper may evolve:** it never attacks, and a Haunter keeps Mean Look and Hypnosis.
 - **The keepers:** the copy of each form that has to stay is stopped with B when it starts to evolve, like a player would. Twins with the same DVs share a fingerprint, so the bot counts how many copies of each stay.
 - **Stones:** not built yet. The copy that needs one waits in the box.
 - **Friendship (Crobat):** level-ups and steps raise it, and it evolves on a level-up at 220 or more.

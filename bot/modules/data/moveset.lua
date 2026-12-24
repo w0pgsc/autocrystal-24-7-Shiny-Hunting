@@ -23,8 +23,7 @@
 -- are judged together (Snore and Rest both at 36: Snore alone has no
 -- partner yet). Locked moves never go: an HM move (everyone's), and by the
 -- Pokemon's job - the catcher's sleep move, the trapper's Mean Look and
--- sleep move, the second catcher's weakest hit (its weakening move), the
--- headbutter's Headbutt (always learned too).
+-- sleep move, the headbutter's Headbutt (always learned too).
 --
 -- Plain functions on tables: tested offline (test_moveset.lua).
 
@@ -234,12 +233,10 @@ end
 
 -- ---------------------------------------------------------------- locks
 -- Slots that never go: HM moves (anyone's), and by role - "catcher": its
--- sleep move; "trap": Mean Look and its sleep move; "weak": its weakest
--- attack (the weakening move - a Zubat's Leech Life); "headbutt": Headbutt
+-- sleep move; "trap": Mean Look and its sleep move; "headbutt": Headbutt
 -- (the headbutter's job, the trees). {[slot] = true}.
 function M.locked(mon, role)
     local out = {}
-    local weakest, weakSlot = nil, nil
     for slot, mvs in ipairs(mon.moves or {}) do
         local id = mvs[1]
         if id and id ~= 0 then
@@ -248,13 +245,8 @@ function M.locked(mon, role)
             if (role == "catcher" or role == "trap") and e == "EFFECT_SLEEP" then out[slot] = true end
             if role == "trap" and e == "EFFECT_MEAN_LOOK" then out[slot] = true end
             if role == "headbutt" and name_of(id) == "HEADBUTT" then out[slot] = true end
-            if role == "weak" then
-                local v = M.attack_value(mon, id)
-                if v > 0 and (not weakest or v < weakest) then weakest, weakSlot = v, slot end
-            end
         end
     end
-    if weakSlot then out[weakSlot] = true end
     -- (moves kept for a job outside battle: the team's Headbutt user's
     -- Headbutt, from the second section on - play sets M.keep_moves)
     local keep = M.keep_moves and M.keep_moves(mon) or nil
@@ -339,7 +331,7 @@ local function reason(mon, old, new, id, out)
 end
 
 -- Learn id (offered at a level-up, all four slots full)? role: the
--- Pokemon's job (nil, "catcher", "trap", "weak", "headbutt"). Returns the slot to
+-- Pokemon's job (nil, "catcher", "trap", "headbutt"). Returns the slot to
 -- forget (1-4) or nil, and {before, after, out = forgotten id, why}.
 function M.decide(mon, id, role)
     local ids = ids_of(mon)

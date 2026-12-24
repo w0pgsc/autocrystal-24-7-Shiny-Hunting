@@ -706,7 +706,7 @@ local function train(mapKey, level, near, opts, say)
     return true
 end
 
--- Train the catchers. M.role_next() (play): the next trainee {fp, species,
+-- Train the catcher (and the trapper). M.role_next() (play): the next trainee {fp, species,
 -- level, target, why}, {center = why} for a Center visit (the new catcher
 -- is named there), or nil when they're all where they should be.
 M.role_next = nil
@@ -787,7 +787,7 @@ local function catch_some(mapKey, a, opts, say, done)
     o.catch = true
     o.catch_species = want
     -- (a.shinyWay: caught as a shiny would be - the catcher's sleep move,
-    -- the weakener's safe hits, then balls - not balls at full HP: the
+    -- then balls - not balls at full HP: the
     -- trapper's Gastly, whom the starter's Normal moves can't touch)
     if a.shinyWay then o.shinyRoutine = true end
     local function over()

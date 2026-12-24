@@ -583,7 +583,7 @@ local function overlay_text(text)
     end
     -- The team: when who's in it changes, not each level - who, by job,
     -- nothing more:
-    -- "Team: catcher Butterfree, 2nd catcher Zubat." No levels, no whys in
+    -- "Team: catcher Butterfree, trapper Gastly." No levels, no whys in
     -- brackets or after a dash, no job that's "none yet".
     local rest = text:match("^Team: (.*)") or text:match("^Team as of now: (.*)")
     if rest or text:match("^Putting the hunting order back") then return nil end
@@ -594,7 +594,7 @@ local function overlay_text(text)
             if job then
                 who = who:gsub("%b()", ""):gsub(" at Lv %d+", ""):gsub(" Lv %d+", ""):gsub(" %- .*$", ""):gsub("  +", " "):gsub(" ,", ","):gsub("^ +", ""):gsub(" +$", "")
                 if who ~= "" and not who:match("^none") then
-                    parts[#parts + 1] = job:lower():gsub("^second ", "2nd "):gsub("^hm ", "HM ") .. " " .. who
+                    parts[#parts + 1] = job:lower():gsub("^hm ", "HM ") .. " " .. who
                 end
             end
         end

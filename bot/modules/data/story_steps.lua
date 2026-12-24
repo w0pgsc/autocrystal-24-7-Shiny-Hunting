@@ -11,7 +11,7 @@
 --                           n = "next": the next big fight's top level +2 (data/big_fights.lua)
 --   done = {sleeper = true} something owned knows a sleep move (the catcher)
 --   done = {owns = {names}} one of those species is owned (party or box)
---   done = {roles = true}   the catchers are trained (M.role_next has nobody left)
+--   done = {roles = true}   the catcher is trained (M.role_next has nobody left)
 --   done = {scene = {addr, value}, flag = "EVENT_..."}
 --                           that flag set and the map's scene byte at addr not that value
 --   done = {flypoint = n}   the town's fly point (SPAWN_* n) is set - walked into it
@@ -37,8 +37,8 @@
 --   {train = {map, level, near}}     fight wild ones there (grass, or a cave/tower floor),
 --                                    each team fighter in turn up front
 --   {catch = {map, species, times}}  catch one of those (not shiny) there, at those times of day
---   {roles = {map, near}}           train the catchers there (switch-training: the
---                                    future catcher, then the second catcher)
+--   {roles = {map, near}}           train the catcher there (switch-training: the
+--                                    future catcher, then the trapper)
 --   {puzzle = {map, x, y}}           a Ruins of Alph stone puzzle: stand at x, y facing up, A,
 --                                    solve it (data/unown_puzzle.lua)
 --   {heal = true}                    heal at the nearest Pokemon Center (the team's PC moves too)
@@ -77,28 +77,25 @@ return {
     {name = "Elm's aide - Poke Balls", done = {aideBalls = true},
         actions = {{go = {"ElmsLab", 4, 8}}}},
 
-    -- The two catchers, caught early - the starter still weak enough to take
-    -- them low with one hit, crits risked (a regular one may faint: the next
-    -- one will do) - so few balls go on them. The catcher: a Caterpie (Route 30, morning
-    -- or day; trained to a Lv 15 Butterfree later). The second catcher: a
-    -- Zubat (Dark Cave, off Route 31, any time; trained to Lv 8-9). At night
+    -- The catcher, caught early - the starter still weak enough to take
+    -- it low with one hit, crits risked (a regular one may faint: the next
+    -- one will do) - so few balls go on it: a Caterpie (Route 30, morning
+    -- or day; trained to a Lv 15 Butterfree later). At night
     -- there's no Caterpie: the step waits - the hunt goes for one later.
     {name = "Route 30 - a Caterpie for the catcher (morning or day)", done = {owns = {"CATERPIE", "METAPOD", "BUTTERFREE"}}, optional = true,
         actions = {{catch = {map = "Route30", species = {"Caterpie"}, times = {"MORN", "DAY"}}}}},
-    {name = "Dark Cave - a Zubat, the second catcher", done = {owns = {"ZUBAT", "GOLBAT", "CROBAT"}}, optional = true,
-        actions = {{catch = {map = "DarkCaveVioletEntrance", species = {"Zubat"}}}}},
 
     {name = "Routes 29, 30, 31 - to Violet City (in front of the Pokemon Center)", done = {flypoint = 16},
         actions = {{go = {"VioletCity", 31, 26}}}},
 
-    {name = "Train the catchers on Route 31 (the future catcher to its sleep move, the second catcher to its level)",
+    {name = "Train the catcher on Route 31 (to its sleep move)",
         done = {roles = true}, optional = true,
         actions = {{roles = {map = "Route31", near = {6, 7}}}}},
 
-    -- The trapper, the third job a regular one may do: a Gastly - Route 31 at night (5% of
+    -- The trapper, the other job a regular one may do: a Gastly - Route 31 at night (5% of
     -- encounters; Sprout Tower 2F has more, but its Sages' Bellsprout would
-    -- come first). After the catchers are trained, caught the shiny way
-    -- (shinyWay): Butterfree's Sleep Powder, the Zubat's Leech Life - the
+    -- come first). After the catcher is trained, caught the shiny way
+    -- (shinyWay): Butterfree's Sleep Powder, then balls - the
     -- starter's Normal moves can't touch a Ghost, and a full-HP one ate the
     -- aide's last Poke Balls once (review, 2026-11-14). By day the step
     -- waits - the hunt goes for one at night, then trains it to Mean Look.

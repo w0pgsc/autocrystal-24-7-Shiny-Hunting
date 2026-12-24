@@ -90,10 +90,10 @@ M.no_partner = {}
 -- one on.
 M.partner_first = nil
 -- Each one's job, for the moves it keeps (data/moveset.lua's locks):
--- {[fp] = "catcher" / "trap" / "weak"}. Set by play from the team.
+-- {[fp] = "catcher" / "trap" / "headbutt"}. Set by play from the team.
 M.roles = {}
 -- Fingerprints never sent in to fight:
--- only as the last one standing, or to weaken a catch.
+-- only as the last one standing.
 M.no_fight = {}
 local ctx = nil     -- the question the next YES/NO asks: "forget" / "stop" / "offer"
 
@@ -821,8 +821,8 @@ function M.no_safe_choice(enemy, canSleep)
     end
     return "risky"
 end
--- (switching in the one with the sleep move, or the weakener, as often as
--- it takes - a cap only against a loop)
+-- (switching in the one with the sleep move, or one that can weaken it
+-- safely when nothing can put it to sleep, as often as it takes - a cap only against a loop)
 M.SWITCH_CAP = 40
 function M.is_rare(sp)
     local r = D.rarity and D.rarity[sp]
@@ -1215,9 +1215,9 @@ function M.flee_action(me, enemy, bag, st, disabled)
 end
 
 -- The party member (0-based index) with that job (M.roles - "catcher",
--- "weak"...), not the one out, awake, not fainted, and can(mon) - or nil.
--- (M.jobs = {catcher = fp, weak = fp}, set by play: the team's own - a
--- fresh Zubat riding along to the PC is no weakener. Without it, M.roles.)
+-- "trap"...), not the one out, awake, not fainted, and can(mon) - or nil.
+-- (M.jobs = {catcher = fp}, set by play: the team's own - a fresh
+-- Caterpie riding along to the PC is no catcher. Without it, M.roles.)
 M.jobs = nil
 function M.role_member(party, active, role, can)
     local fpWanted = M.jobs and M.jobs[role]
@@ -1275,7 +1275,7 @@ end
 -- move index and the set's score - a move is learned when it makes the
 -- four better (pairs like Rest + Sleep Talk count), never over an HM move
 -- or what its job needs (M.roles: the catcher's sleep move, the trapper's
--- Mean Look, the second catcher's weakening hit).
+-- Mean Look).
 function M.learn(mon, newMove)
     return Moveset.decide(mon, newMove, mon.fp and M.roles[mon.fp] or nil)
 end
@@ -1824,7 +1824,7 @@ fight = function(opts)
                     yes = want.nickname ~= nil
                 elseif text:match("Use next") then      -- (a wild battle, after a faint)
                     yes = true
-                    -- (only one that mustn't fight is left - the Zubat: run instead)
+                    -- (only one that mustn't fight is left - the trapper: run instead)
                     if not opts.catch then
                         local party, active = M.party_mons()
                         local other = false
@@ -1833,7 +1833,7 @@ fight = function(opts)
                         end
                         if not other then
                             yes = false
-                            say("Only the second catcher is left - it doesn't fight: running.")
+                            say("Nobody that fights is left - running.")
                         end
                     end
                 else say("(A YES/NO I didn't expect - answering NO: " .. text .. ")") end
@@ -1891,7 +1891,7 @@ fight = function(opts)
                 target = nil
                 local enemyAsleep = (enemy.status or 0) & 0x07 ~= 0
                 local runner = M.can_escape(enemy)
-                if not runner and enemyAsleep and enemy.hp > M.CATCH_HP * enemy.maxhp then target = M.weakener(party, active, enemy) end
+                if M.WEAKEN_FIRST and not runner and enemyAsleep and enemy.hp > M.CATCH_HP * enemy.maxhp then target = M.weakener(party, active, enemy) end
                 if target then
                     say(string.format("Sending out %s to go on weakening %s.", name_of(party[target + 1].species), name_of(enemy.species)))
                 else
@@ -2131,16 +2131,7 @@ fight = function(opts)
                     local act = (fleeMode or M.can_escape(enemy)) and M.flee_action(me, enemy, catch_bag(), cst, r(A.disabledMove))
                         or M.catch_action(me, enemy, catch_bag(), cst, r(A.disabledMove))
                     -- (a regular one with nothing that can't knock it out outright: balls, no switching)
-                    local weakIdx = (not fleeMode) and M.role_member(party, active, "weak", function(mon)
-                        if not M.weaken_move(mon, enemy) then return false end
-                        -- (and it takes the hits easily, as M.weakener asks)
-                        local _, _, shareIn = M.best_move(enemy, mon)
-                        return shareIn < 1 / 3
-                    end)
-                    local helper = act.noSafeMove and not cst.regular and (cst.weakSwitches or 0) < M.SWITCH_CAP and (weakIdx or M.weakener(party, active, enemy))
-                    if not helper and act.kind == "weaken" and weakIdx and asleep and meRole ~= "weak" and (cst.weakSwitches or 0) < M.SWITCH_CAP then
-                        helper = weakIdx
-                    end
+                    local helper = act.noSafeMove and not cst.regular and (cst.weakSwitches or 0) < M.SWITCH_CAP and M.weakener(party, active, enemy)
                     if helper and M.trapped() then helper = nil end    -- (bound or trapped: no switch - the risk or the balls below)
                     -- (nobody can weaken it safely: risk a critical hit - a move
                     -- only a crit could knock it out with - unless it's a rare
@@ -2178,13 +2169,8 @@ fight = function(opts)
                         -- (ours could knock it out with a critical hit: a weaker teammate does the weakening)
                         cst.weakSwitches = (cst.weakSwitches or 0) + 1
                         want.switchTo = helper
-                        if act.noSafeMove then
-                            say(string.format("Switching to %s to weaken %s - every move %s has could knock it out with a critical hit.",
-                                name_of(party[helper + 1].species), name_of(enemy.species), name_of(me.species)))
-                        else
-                            say(string.format("Switching to %s, the weakener, to weaken %s (asleep - no free hit for it).",
-                                name_of(party[helper + 1].species), name_of(enemy.species)))
-                        end
+                        say(string.format("Switching to %s to weaken %s - every move %s has could knock it out with a critical hit.",
+                            name_of(party[helper + 1].species), name_of(enemy.species), name_of(me.species)))
                         cursor_to(1, 2); menu_a()                 -- PKMN
                     elseif act.kind == "ball" then
                         if not act.id then

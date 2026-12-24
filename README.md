@@ -225,10 +225,10 @@ This is the plan at the very start, with nothing caught yet:
 
 ## The Team
 
-*Why Butterfree, Gastly and Zubat: [the catching crew](HOW-IT-WORKS.md#3-the-catching-crew-butterfree-gastly-and-zubat); how the team is scored: [picking the team](HOW-IT-WORKS.md#8-picking-the-team).*
+*Why Butterfree and Gastly: [the catching crew](HOW-IT-WORKS.md#3-the-catching-crew-butterfree-and-gastly); how the team is scored: [picking the team](HOW-IT-WORKS.md#8-picking-the-team).*
 
 <p align="center">
-  <img src="images/team.png" alt="The team: starter, catcher, weakener, specialist, HM slave" width="640">
+  <img src="images/team.png" alt="The team: starter, catcher, trapper, specialist, HM slave" width="640">
 </p>
 
 The bot builds its own team. Nobody picks a team member: the bot decides who fills each job from the Pokémon it has caught, and replaces them when something better comes along. Six slots, each with a job:
@@ -237,11 +237,10 @@ The bot builds its own team. Nobody picks a team member: the bot decides who fil
 - **The catcher** puts the shiny to sleep. Always the **Butterfree line**: it learns Sleep Powder at Lv 15, which lands 75% of the time (Hypnosis 60%), and it's trained until it outspeeds everything still wanted in the section. A regular Caterpie does the job until a shiny one takes over. ([Why, in numbers](FAQ.md#why-does-the-bot-catch-with-a-butterfree))
 - **Up to two specialists** (three if the starter is benched), shiny catches from the run, picked once Falkner is beaten. They're chosen together with the starter by level, type coverage and rarity, a third each, so a rare shiny beats a common one of the same strength. Roles count too: a physical and a special attacker together score more, so a heavy physical starter like Feraligatr pulls the specialists towards special attackers.
 - **The trapper** catches the shinies that can run away (Teddiursa, Phanpy, Unown). It's a **Gastly**, trained to Lv 13 for Mean Look or further until it's faster than every one still needed, and it leads wherever one of those is hunted. A regular Gastly, caught on Route 31 at night, does the job until a shiny one takes over. ([Why, in numbers](HOW-IT-WORKS.md#the-trapper-gastly-for-the-ones-that-run-away))
-- **The backup weakener** is a **Zubat**. The bot normally throws balls at a sleeping shiny without attacking it, so the Zubat only comes in when a shiny can't be put to sleep: its Leech Life is the one move before Falkner that hurts every target, Ghost-type Gastly included, without risking a knockout.
 - **The headbutter** joins in the second section, for the Headbutt trees: a shiny Slowpoke, which learns Headbutt at Lv 34.
 - **The HM slave** carries the field moves (Cut, Surf, Strength, Whirlpool, ...) so nobody else has to. It's the **first shiny Sentret** the bot catches, evolved into a Furret. The only Pokémon that can take its job is a **shiny Krabby**, levelled into a Kingler.
 
-The catcher, the trapper and the Zubat are the only jobs a regular Pokémon may do. Everything else is a shiny the bot caught itself. When a better shiny comes along, the bot gives it the job on its own: it walks to a Pokémon Center, swaps the newcomer in from the PC and trains it.
+The catcher and the trapper are the only jobs a regular Pokémon may do. Everything else is a shiny the bot caught itself. When a better shiny comes along, the bot gives it the job on its own: it walks to a Pokémon Center, swaps the newcomer in from the PC and trains it.
 
 **Training:** the bot decides who needs levels and trains them itself. Specialists are trained to the next big fight's top level + 2 (Falkner's Pidgeotto is Lv 9, so Lv 11). A trainee fights alone when it wins comfortably, for double EXP, and switches out at the start of a fight otherwise, to share it.
 
@@ -270,7 +269,7 @@ The bot fights every battle itself: story trainers, gym leaders, Joey, wild Pok�
 - **Best move:** the one that knocks the opponent out fastest, counting accuracy. Stat moves (Leer, Growl, ...) are used when they save a turn and it's safe.
 - **Switching:** to a teammate that clearly does better, after a faint to the best matchup, and when the trainer's next Pokémon is a bad match.
 - **Running:** from wild Pokémon that are a bad idea. A super-effective move, one that can poison, paralyse or put to sleep, or nothing of ours that hurts it.
-- **New moves** are judged against the four it already has, not by power alone. Every move in the game is rated, and pairs that work together count (Rest + Sleep Talk, Hypnosis + Dream Eater, Defense Curl + Rollout). Useless ones like Leer, Growl and Whirlwind are never learned. HMs and each team member's job moves (sleep, Mean Look, Zubat's weakest hit) are never forgotten. A TM that's a big upgrade is taught straight away: 40%+ for a one-copy TM, 20%+ for one a store sells. The rest are kept for the Elite Four and then shared out to whoever gains most. From the second section on, someone on the team always knows Headbutt for the trees. ([Which moves it keeps](HOW-IT-WORKS.md#which-moves-it-keeps), [TMs](HOW-IT-WORKS.md#tms-who-learns-which))
+- **New moves** are judged against the four it already has, not by power alone. Every move in the game is rated, and pairs that work together count (Rest + Sleep Talk, Hypnosis + Dream Eater, Defense Curl + Rollout). Useless ones like Leer, Growl and Whirlwind are never learned. HMs and each team member's job moves (sleep, Mean Look) are never forgotten. A TM that's a big upgrade is taught straight away: 40%+ for a one-copy TM, 20%+ for one a store sells. The rest are kept for the Elite Four and then shared out to whoever gains most. From the second section on, someone on the team always knows Headbutt for the trees. ([Which moves it keeps](HOW-IT-WORKS.md#which-moves-it-keeps), [TMs](HOW-IT-WORKS.md#tms-who-learns-which))
 - **Against trainers** it also uses Rest, then Sleep Talk or Snore while asleep, healing moves before potions, Curse and Belly Drum, and sleep or paralysis on a Pokémon that would otherwise win.
 - **Potions in battle** when the active Pokémon is low and no Pokémon Center is near.
 

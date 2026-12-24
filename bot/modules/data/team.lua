@@ -2,10 +2,7 @@
 --     M.SHINY_ONLY (the stream) a shiny; for testing any Pokemon: the best sleep move by
 --     accuracy (Spore, Sleep Powder, Lovely Kiss, Hypnosis, Sing...), plus
 --     False Swipe, some bulk and speed (to sleep it before it sleeps us);
---   * a SECOND CATCHER or a HEALER - one slot: the
---     second catcher (a low-level one for the weak targets the catcher
---     can't weaken safely) while there are any, then a healer (Softboiled,
---     Milk Drink - Miltank) once the targets are past that;
+--   * a HEALER (Softboiled, Milk Drink - Miltank), once one is caught;
 --   * 2 SPECIALISTS - caught shinies only, the best two together: what
 --     they'll be (strength of the form they reach by levelling), type
 --     coverage with the starter (their own types' moves hitting others for
@@ -432,22 +429,6 @@ function M.style_line(sp)
     end
     return styleSet[sp] == true
 end
--- The second catcher's regular one: only a Zubat - its Leech Life is the one
--- regular weakening move that hurts Gastly too (all 45 target levels before
--- Falkner), trained to its best level (Lv 9, team.weakLevel). Only a shiny
--- Zubat replaces it - M.beats, shiny first.
-M.STYLE_WEAK = {"ZUBAT"}
-local weakSet, weakFor, weakList = nil, nil, nil
-function M.weak_style(sp)
-    if not weakSet or weakFor ~= names or weakList ~= M.STYLE_WEAK then
-        weakSet, weakFor, weakList = {}, names, M.STYLE_WEAK
-        local want = {}
-        for _, n in ipairs(M.STYLE_WEAK) do want[n] = true end
-        for id, n in pairs(names) do if type(id) == "number" and want[tostring(n):upper()] then weakSet[id] = true end end
-    end
-    return weakSet[sp] == true
-end
-function M.weak_ok(m) return M.weak_style(m.species) end
 -- The HM slave's lines: the first shiny Sentret
 -- becomes the HM slave and is evolved to Furret; only a shiny Krabby,
 -- levelled to Kingler (Cut, Surf, Strength, Whirlpool), replaces it.
@@ -476,7 +457,7 @@ end
 -- target out - Night Shade's fixed damage is checked exactly.)
 -- Picked only while the section still needs a flee-prone one
 -- (M.trap_needed, set by play). A regular one may do it, on the stream
--- too - the third such job, like the two catchers; a real shiny beats a regular one and
+-- too - the other such job, like the catcher; a real shiny beats a regular one and
 -- takes the job over, like every job.
 M.STYLE_TRAP = {"GASTLY", "HAUNTER"}
 M.trap_needed = nil      -- () -> true while a flee-prone target is still needed
@@ -504,7 +485,7 @@ M.trap_speed_level = nil
 -- Slowbro; a Slowbro does the job too. Picked only while
 -- the section's trees need it (M.headbutt_needed, set by play). On the
 -- stream a real shiny only; for testing a
--- regular one may do it, like the catchers. A real shiny beats a regular
+-- regular one may do it, like the catcher. A real shiny beats a regular
 -- one, like every job.
 M.STYLE_HEADBUTT = {"SLOWPOKE", "SLOWBRO"}
 M.headbutt_needed = nil  -- () -> true while the section's trees need a Headbutt user (set by play); nil: never
@@ -764,53 +745,15 @@ function M.pick(owned, current)
     end
     out.value = bestV
 
-    -- The second catcher: a low-level one from the
-    -- rest for the weak targets the main catcher can't weaken safely - its
-    -- own slot, in the party all the time. Scored by M.weak_score(mon,
-    -- catcher) (set by play: data/sweet_spot.lua) - nil once the catcher
-    -- covers everything still wanted: then the slot is the healer's.
-    local wc = out.catcher or (out.prospect and out.prospect.as)
-    if M.weak_score and wc then
-        -- (its score counts how fast it weakens them too, at its best level
-        -- a few up - weakLevel: trained to it, then no more EXP)
-        local bestW, bestWS, bestL, bestN
-        local curW = current and current.weak and current.weak.fp
-        local function better(m, s)
-            if not bestW then return true end
-            local rm, rb = real(m), real(bestW)
-            if rm ~= rb then return rm end
-            if math.abs(s - bestWS) > 1e-6 then return s > bestWS end
-            if curW and (m.fp == curW) ~= (bestW.fp == curW) then return m.fp == curW end
-            if (m.level or 0) ~= (bestW.level or 0) then return (m.level or 0) > (bestW.level or 0) end
-            return M.in_party_first(m, bestW)
-        end
-        for _, m in ipairs(owned) do
-            if not used[m.key] and M.weak_ok(m) then
-                local s, L, n = M.weak_score(m, wc)
-                if s and better(m, s) then bestW, bestWS, bestL, bestN = m, s, L, n end
-            end
-        end
-        if bestW then
-            used[bestW.key] = true; out.weak = bestW
-            local keep = current and current.weak and current.weak.key == bestW.key and current.weakLevel
-            out.weakLevel = keep or bestL or bestW.level
-            local at = (out.weakLevel > (bestW.level or 0)) and string.format(", best at Lv %d - trained there", out.weakLevel) or ""
-            why[#why + 1] = string.format("Second catcher: %s Lv %d (weakens %d of the weak ones the catcher can't, worth %.1f by how fast%s)", name(bestW.species),
-                bestW.level or 0, bestN or math.floor(bestWS), bestWS, at)
+    -- The healer.
+    local bestL, bestLS
+    for _, m in ipairs(owned) do
+        if not used[m.key] and (m.shiny or not M.SHINY_ONLY) then
+            local s = M.healer_score(m)
+            if s and beats(m, s, bestL, bestLS) then bestL, bestLS = m, s end
         end
     end
-
-    -- The healer: the same slot, when no second catcher is needed.
-    if not out.weak then
-        local bestL, bestLS
-        for _, m in ipairs(owned) do
-            if not used[m.key] and (m.shiny or not M.SHINY_ONLY) then
-                local s = M.healer_score(m)
-                if s and beats(m, s, bestL, bestLS) then bestL, bestLS = m, s end
-            end
-        end
-        if bestL then used[bestL.key] = true; out.healer = bestL; why[#why + 1] = "Healer: " .. name(bestL.species) end
-    end
+    if bestL then used[bestL.key] = true; out.healer = bestL; why[#why + 1] = "Healer: " .. name(bestL.species) end
 
     -- The HM slave: from the rest (after the healer - a Milk Drink Miltank
     -- can carry Surf and Strength, but healers are rare and HM carriers aren't).
@@ -836,7 +779,7 @@ function M.pick(owned, current)
     -- Changed from the current team?
     local function keys(t)
         local ks = {}
-        for _, r in ipairs({"starter", "catcher", "hm", "healer", "weak", "trap", "headbutt"}) do if t[r] then ks[#ks + 1] = r .. "=" .. t[r].key end end
+        for _, r in ipairs({"starter", "catcher", "hm", "healer", "trap", "headbutt"}) do if t[r] then ks[#ks + 1] = r .. "=" .. t[r].key end end
         if t.prospect then ks[#ks + 1] = "prospect=" .. t.prospect.mon.key end
         local sk = {}
         for _, m in ipairs(t.specialists or {}) do sk[#sk + 1] = m.key end
@@ -851,7 +794,7 @@ end
 
 -- The party in order for hunting (catcher first) or for the story (the
 -- strongest first): a list of keys. Six at most: starter, catcher, the
--- specialists, the second catcher or the healer, the future catcher (in
+-- specialists, the healer, the future catcher (in
 -- training - the HM slave waits in the box if there's no room), the HM slave.
 function M.party_order(team, hunting)
     local out, seen = {}, {}
@@ -866,7 +809,6 @@ function M.party_order(team, hunting)
     -- (the HM slave's slot from the second section on - M.hm_first: after
     -- the fighters, so it never leads a story fight - review, 2026-11-15)
     if M.hm_first and M.hm_first() then add(team.hm) end
-    add(team.weak)
     add(team.healer)
     -- (the trapper: here when it's needed - a target that runs away, or
     -- still to be trained to Mean Look - else after the future catcher and

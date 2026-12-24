@@ -449,7 +449,7 @@ function M.run(dir, s, hooks)
         if not cur then return {} end
         local on = {}
         local function add(m) if m then on[PC.fingerprint(m)] = true end end
-        add(cur.starter); add(cur.catcher); add(cur.weak); add(cur.healer); add(cur.hm); add(cur.trap); add(cur.headbutt)
+        add(cur.starter); add(cur.catcher); add(cur.healer); add(cur.hm); add(cur.trap); add(cur.headbutt)
         add(cur.prospect and cur.prospect.mon)
         for _, m in ipairs(cur.specialists or {}) do add(m) end
         for fp in pairs(Teamer.keep or {}) do on[fp] = true end
@@ -1017,7 +1017,7 @@ function M.run(dir, s, hooks)
         local cur = Teamer.current
         if not cur then return false end
         local fp = PC.fingerprint(m)
-        for _, r in ipairs({cur.starter, cur.catcher, cur.weak, cur.healer, cur.hm, cur.trap, cur.headbutt, cur.prospect and cur.prospect.mon}) do
+        for _, r in ipairs({cur.starter, cur.catcher, cur.healer, cur.hm, cur.trap, cur.headbutt, cur.prospect and cur.prospect.mon}) do
             if r and PC.fingerprint(r) == fp then return true end
         end
         for _, r in ipairs(cur.specialists or {}) do if PC.fingerprint(r) == fp then return true end end
@@ -1251,7 +1251,7 @@ function M.run(dir, s, hooks)
     local done = 0
     for _, st in ipairs(steps) do if st.done ~= nil and not st.testOnly and Story.is_done(st) then done = done + 1 end end
     say(string.format("Story so far: %d of the %d checkpoints done. Starter %s; %s.", done, #steps, cap(s.starter),
-        Team.SHINY_ONLY and "stream mode - only shinies fill the team, but for the catcher, second catcher and trapper (regular until a shiny can)"
+        Team.SHINY_ONLY and "stream mode - only shinies fill the team, but for the catcher and trapper (regular until a shiny can)"
             or "testing mode - regular Pokemon count as shiny"))
     if Collection.readSram then
         Teamer.current = Team.pick(Collection.for_team(starterLine))
@@ -1262,11 +1262,6 @@ function M.run(dir, s, hooks)
     Goals = require("data.goals")
     -- (a test run's cap on the forms per section: data/goals.lua M.TEST_FORMS)
     Goals.TEST_FORMS = Collection.ALL_SHINY and tonumber(s.testForms) or nil
-    Goals.reserved = function()
-        local cur, out = Teamer.current, {}
-        if cur and cur.weak and cur.weak.fp then out[cur.weak.fp] = true end
-        return out
-    end
     Goals.prefer_evolve = function()
         local cur = Teamer.current
         if cur and cur.headbutt and cur.headbutt.fp then return {[cur.headbutt.fp] = true} end
@@ -1546,8 +1541,7 @@ function M.run(dir, s, hooks)
     end
 
     -- The section's wild ones still wanted, with their levels (data/sweet_spot.lua):
-    -- the catcher's risk (team picks - story and hunt), its sweet spot, the
-    -- second catcher's choice.
+    -- the catcher's risk (team picks - story and hunt), its sweet spot.
     package.loaded["data.sweet_spot"] = nil
     local SweetSpot = require("data.sweet_spot")
     SweetSpot.setup(battleData, Fighter)
@@ -1619,37 +1613,12 @@ function M.run(dir, s, hooks)
     end
 
     local saidBand = nil
-    -- The second catcher (team.lua's weak role): the one that weakens most
-    -- of the weak ones the main catcher can't.
-    local memo = {}     -- (one pick asks for every candidate: the targets and the catcher's part once)
-    Team.weak_score = function(m, catcher)
-        if not section then return nil end
-        local k = (catcher.fp or "?") .. ":" .. (catcher.level or 0) .. ":" .. os.time()
-        if memo.k ~= k then
-            local t = section_targets()
-            memo = {k = k, targets = t, main = SweetSpot.main_cover(catcher, t)}
-        end
-        return SweetSpot.second_score(m, memo.main, memo.targets)
-    end
     local bandKey, lastBand
     local function catcher_plan(party)
         local c = Teamer.current and Teamer.current.catcher
         local now = nil
         for _, m in ipairs(party) do if c and m.fp == c.fp then now = m end end
-        local weak, weakNow = Teamer.current and Teamer.current.weak, nil
         Fighter.no_partner = Fighter.no_partner or {}     -- (mark_partners set it)
-        if weak and weak.fp then
-            Fighter.no_partner[weak.fp] = true
-            for _, m in ipairs(party) do if m.fp == weak.fp then weakNow = m end end
-        end
-        local function weak_training()
-            local wl = Teamer.current and Teamer.current.weakLevel
-            if weakNow and wl and weakNow.level < wl then
-                return {fp = weakNow.fp, species = weakNow.species, level = weakNow.level, target = wl,
-                    why = "the second catcher - it weakens the weak ones fastest there, still safely"}
-            end
-            return nil
-        end
         -- (the trapper: to Mean Look's level, then no more EXP - it stays
         -- under Night Shade; never a switch-training partner)
         local trap, trapNow = Teamer.current and Teamer.current.trap, nil
@@ -1678,7 +1647,7 @@ function M.run(dir, s, hooks)
             end
             return nil
         end
-        if not now then return weak_training() or trap_training() or headbutt_training() end
+        if not now then return trap_training() or headbutt_training() end
         -- Keep target discovery live (including newly caught species).
         -- Only reuse the damage simulation for identical inputs.
         local targets = section_targets()
@@ -1696,26 +1665,22 @@ function M.run(dir, s, hooks)
             Names[now.species] or "?", now.level, tostring(band.low or "-"), math.floor(band.cover * 100 + 0.5))
         if note ~= saidBand then say(note); saidBand = note end
         if now.level < band.train then return {fp = now.fp, species = now.species, level = now.level, target = band.train} end
-        return weak_training() or trap_training() or headbutt_training()
+        return trap_training() or headbutt_training()
     end
     local prospectDone = {}
     local prospectFetch = {}
     local hbFetch = {}
     local trapFetch = {}
-    -- (who never comes in as a switch-training partner: the second
-    -- catcher always - EXP would take it past its level, and a Lv 3-9
-    -- Zubat faints; the catcher once at its sweet spot. Set before any
+    -- (who never comes in as a switch-training partner: the trapper, the
+    -- headbutter; the catcher once at its sweet spot. Set before any
     -- training - the future catcher's too. The starter comes in first.)
     local function mark_partners(party)
         local cur = Teamer.current
         local np = {}
-        if cur and cur.weak and cur.weak.fp then np[cur.weak.fp] = true end
-        -- (the trapper neither: EXP would take it to Night Shade)
+        -- (the trapper: EXP would take it to Night Shade)
         if cur and cur.trap and cur.trap.fp then np[cur.trap.fp] = true end
         -- (nor the headbutter: EXP would take it past 34, to Slowbro)
         if cur and cur.headbutt and cur.headbutt.fp then np[cur.headbutt.fp] = true end
-        -- (a Zubat-line one even before a Center visit names it the second catcher)
-        for _, m in ipairs(party) do if m.fp and Team.weak_style(m.species) then np[m.fp] = true end end
         Fighter.no_partner = np
         local nf = {}
         for fp in pairs(np) do nf[fp] = true end
@@ -1726,23 +1691,18 @@ function M.run(dir, s, hooks)
         Fighter.no_fight = nf
         -- (each one's job, for the moves it keeps - data/moveset.lua's
         -- locks: the catcher's sleep move, the trapper's Mean Look and
-        -- sleep move, the second catcher's weakening hit; a Caterpie-line
-        -- or Zubat-line one before a Center visit names it)
+        -- sleep move; a Caterpie-line one before a Center visit names it)
         local roles = {}
         if cur and cur.catcher and cur.catcher.fp then roles[cur.catcher.fp] = "catcher" end
         if cur and cur.trap and cur.trap.fp then roles[cur.trap.fp] = "trap" end
         if cur and cur.headbutt and cur.headbutt.fp then roles[cur.headbutt.fp] = "headbutt" end
-        if cur and cur.weak and cur.weak.fp then roles[cur.weak.fp] = "weak" end
         for _, m in ipairs(party) do
-            if m.fp and not roles[m.fp] then
-                if Team.style_line(m.species) then roles[m.fp] = "catcher"
-                elseif Team.weak_style(m.species) then roles[m.fp] = "weak" end
-            end
+            if m.fp and not roles[m.fp] and Team.style_line(m.species) then roles[m.fp] = "catcher" end
         end
         Fighter.roles = roles
-        -- (who does the catch's jobs in battle: the team's catcher and second
-        -- catcher only - not any Caterpie- or Zubat-line one riding along)
-        Fighter.jobs = {catcher = cur and cur.catcher and cur.catcher.fp or nil, weak = cur and cur.weak and cur.weak.fp or nil}
+        -- (who puts a catch to sleep in battle: the team's catcher only - not
+        -- any Caterpie-line one riding along)
+        Fighter.jobs = {catcher = cur and cur.catcher and cur.catcher.fp or nil}
         local first = cur and cur.starter and cur.starter.fp or nil
         if not first then
             local line = {}
@@ -1751,9 +1711,9 @@ function M.run(dir, s, hooks)
         end
         Fighter.partner_first = first
     end
-    -- The catchers' training. The future catcher first, to its sleep move - then a Center visit makes it the catcher (the
+    -- The catcher's training. The future catcher first, to its sleep move - then a Center visit makes it the catcher (the
     -- second value: why); then catcher_plan (the catcher's sweet spot, the
-    -- second catcher's level). Returns the trainee or nil, and a Center reason.
+    -- trapper's level). Returns the trainee or nil, and a Center reason.
     local function role_next(party, story)
         local pr = Teamer.current and Teamer.current.prospect
         local centerWhy = nil
@@ -1920,16 +1880,6 @@ function M.run(dir, s, hooks)
         Hunt.ROLL_FILE = hooks.hunt_spot_file
         Hunt.rotation_items = Items
         Hunt.warm_field = field_access
-        -- Boxed candidates already have scores from the last pick. A party
-        -- member may have levelled or learned a move since then. Reuse the
-        -- last target snapshot only as a prediction, checked by second_score.
-        Hunt.warm_second = function(slot)
-            if not memo.main then return end
-            local m = Collection.party()[slot]
-            if m and not m.egg and Team.weak_ok(m) then
-                SweetSpot.second_score(m, memo.main, memo.targets)
-            end
-        end
         package.loaded["data.joey"] = nil
         local Joey = require("data.joey")
         Joey.setup(State, World, Walker, Story, Mart, say)
@@ -2077,9 +2027,8 @@ function M.run(dir, s, hooks)
         -- the level it outspeeds every species still wanted here) - past it,
         -- fewer of them can be weakened safely; once there it's kept out of
         -- switch-training (Fighter.no_partner).
-        -- A regular one for an empty catcher or second-catcher slot: only when nothing owned can do the job. The catcher
-        -- first: a Caterpie, Metapod or Butterfree; then the second catcher, if the catcher leaves weak
-        -- target levels it can't weaken safely.
+        -- A regular one for an empty catcher or trapper slot: only when nothing owned can do the job. The catcher
+        -- first: a Caterpie, Metapod or Butterfree; then the trapper, while a target that runs away is needed.
         local function wild_mon(sp, L) return {key = "wild", species = sp, level = L, dvs = {0x88, 0x88}, moves = SweetSpot.wild_moves(sp, L)} end
         Hunt.role_catch = function(time, spot)
             local pick = Team.pick(Collection.for_team(starterLine), Teamer.current)
@@ -2089,19 +2038,6 @@ function M.run(dir, s, hooks)
                 test = function(m)
                     if not Team.catcher_tier(m) then return false end
                     return Team.catcher_score(m) ~= nil or Team.prospect(m, 100) ~= nil
-                end
-            elseif (pick.catcher or pick.prospect) and not pick.weak and Team.weak_score then
-                -- (the Zubat right away - also while the future catcher still
-                -- trains: then measured against what it will be)
-                local c = pick.catcher or pick.prospect.as
-                -- (needed at all? the catcher covers every weak level: no)
-                local t = section_targets()
-                local main = SweetSpot.main_cover(c, t)
-                local left = false
-                for _, x in ipairs(t) do for l = x.low, x.high do if not main[x.species .. ":" .. l] then left = true end end end
-                if left then
-                    job = "second catcher"
-                    test = function(m) return Team.weak_ok(m) and Team.weak_score(m, c) ~= nil end
                 end
             end
             if not test and not pick.trap and Team.trap_needed and Team.trap_needed() then
@@ -2113,41 +2049,22 @@ function M.run(dir, s, hooks)
             for sp in pairs(Goals.spots(section)) do
                 want[sp] = function(L) return test(wild_mon(sp, L)) end
             end
-            local WHO = {catcher = "Caterpie", ["second catcher"] = "Zubat", trapper = "Gastly"}
+            local WHO = {catcher = "Caterpie", trapper = "Gastly"}
             return want, string.format("No %s yet - the next regular %s gets caught for the job.", job, WHO[job] or "one")
         end
         -- Where to go for a missing catcher:
-        -- no catcher nor future one - a Caterpie line one; the Butterfree
-        -- trained (an actual catcher) but no second catcher - a Zubat.
+        -- no catcher nor future one - a Caterpie line one.
         Hunt.role_species = function()
             local pick = Team.pick(Collection.for_team(starterLine), Teamer.current)
             local want, job = {}, nil
             if not pick.catcher and not pick.prospect then
                 job = "catcher"
                 for id = 1, 251 do if Team.style_line(id) then want[#want + 1] = id end end
-            elseif pick.catcher and not pick.weak then
-                local t = section_targets()
-                local main = SweetSpot.main_cover(pick.catcher, t)
-                local left = false
-                for _, x in ipairs(t) do for l = x.low, x.high do if not main[x.species .. ":" .. l] then left = true end end end
-                if left then
-                    job = "second catcher"
-                    for id = 1, 251 do if Team.weak_style(id) then want[#want + 1] = id end end
-                end
             end
             -- (no trapper while a target that runs away is still needed: a
-            -- regular Gastly - Route 31 or Sprout Tower at night. Only when
-            -- role_catch would catch it too: not while a second catcher is
-            -- still owed for the future catcher - role_catch takes that job
-            -- first and wouldn't catch a Gastly there; review, 2026-11-14)
-            local secondOwed = false
-            if #want == 0 and (pick.catcher or pick.prospect) and not pick.weak then
-                local c = pick.catcher or pick.prospect.as
-                local t = section_targets()
-                local main = SweetSpot.main_cover(c, t)
-                for _, x in ipairs(t) do for l = x.low, x.high do if not main[x.species .. ":" .. l] then secondOwed = true end end end
-            end
-            if #want == 0 and not secondOwed and not pick.trap and Team.trap_needed and Team.trap_needed() then
+            -- regular Gastly - Route 31 or Sprout Tower at night. As
+            -- role_catch.)
+            if #want == 0 and not pick.trap and Team.trap_needed and Team.trap_needed() then
                 job = "trapper"
                 for id = 1, 251 do if Team.trap_style(id) then want[#want + 1] = id end end
             end
@@ -2392,7 +2309,7 @@ function M.run(dir, s, hooks)
                 -- and on its way to the box)
                 local team, planned = Teamer.current, {}
                 local function mine(m) if m then planned[PC.fingerprint(m)] = true end end
-                mine(team.starter); mine(team.catcher); mine(team.hm); mine(team.trap); mine(team.headbutt); mine(team.weak); mine(team.healer)
+                mine(team.starter); mine(team.catcher); mine(team.hm); mine(team.trap); mine(team.headbutt); mine(team.healer)
                 for _, m in ipairs(team.specialists or {}) do mine(m) end
                 -- (the one that leads anyway isn't an option: chat's pick,
                 -- else the catcher - the hunt's own lead, which the order
@@ -2469,7 +2386,7 @@ function M.run(dir, s, hooks)
                     -- 2026-12-08, a Lv 100 Feraligatr fought and ran for hours)
                     for _, f in ipairs(Teamer.fighters()) do if f.level < 100 and (not low or f.level < low.level) then low = f end end
                     -- (anyone in the party only when the team has no fighters
-                    -- at all: never the HM slave or the second catcher just
+                    -- at all: never the HM slave or the trapper just
                     -- because the fighters are all Lv 100 - the stock-take run,
                     -- 2026-12-08, a Lv 10 Krabby led on Route 28 and fainted)
                     if not low and #Teamer.fighters() == 0 then

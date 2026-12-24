@@ -322,7 +322,6 @@ Because he's the bot's main income before the first badge, and Poké Balls cost 
 - **How often:** in places with phone signal a call comes about every 27 minutes, and 2 out of 3 of Joey's calls are a rematch request. That's up to about 35 rematches a day, around $2,200.
 - **What it's saving for:** the bag is kept near **99 balls**, so a shiny with a hard catch rate never meets an empty bag. Once that's full, the bot keeps farming until it has a **$100,000** cushion, and stops once it's there.
 
-<a name="why-does-a-regular-caterpie-or-zubat-have-a-job"></a>
 ### Why does the bot catch with a Butterfree?
 
 Because of **Sleep Powder**. Sleep is what helps a catch most safely: +10 out of 256 in the formula, while paralysis and poison add nothing (a Gen 2 bug), and a sleeping Pokémon can't attack or run away. Caterpie evolves at Lv 7, Metapod at Lv 10, and Butterfree learns Sleep Powder at Lv 15.
@@ -335,9 +334,9 @@ Because of **Sleep Powder**. Sleep is what helps a catch most safely: +10 out of
 
 Butterfree is also fast: the bot trains it until it moves before everything it still wants to catch there, so the shiny is asleep before it can do anything. After that it keeps gaining levels from the wild Pokémon it beats on the way, which only makes it faster and tougher.
 
-**Gastly** does the job where a shiny can run away (Teddiursa, Phanpy, Unown), because it learns Mean Look; see [the trapper](HOW-IT-WORKS.md#the-trapper-gastly-for-the-ones-that-run-away). A **Zubat** comes along as a backup: if a shiny can't be put to sleep, its Leech Life lowers the HP without any risk of knocking it out ([why Zubat](HOW-IT-WORKS.md#why-zubat)).
+**Gastly** does the job where a shiny can run away (Teddiursa, Phanpy, Unown), because it learns Mean Look; see [the trapper](HOW-IT-WORKS.md#the-trapper-gastly-for-the-ones-that-run-away).
 
-**Regular at first, shiny as soon as possible.** These three are the only jobs a regular (non-shiny) Pokémon may do. The bot needs them from the first hours, long before any shiny turns up. As soon as it catches a shiny Caterpie, Gastly or Zubat, it trains that one and swaps it in. The regular one goes into the PC.
+**Regular at first, shiny as soon as possible.** These two are the only jobs a regular (non-shiny) Pokémon may do. The bot needs them from the first hours, long before any shiny turns up. As soon as it catches a shiny Caterpie or Gastly, it trains that one and swaps it in. The regular one goes into the PC.
 
 ### Can I run the bot myself?
 

@@ -60,7 +60,7 @@ function M.plan_moves(team, party, curBox, boxCount, hunting, counts)
     if Team.headbutting and team.headbutt then want(team.headbutt) end
     if Team.trap_lead and team.trap then want(team.trap) end
     for _, m in ipairs(team.specialists or {}) do want(m) end
-    want(team.weak); want(team.healer)
+    want(team.healer)
     -- (the trapper only takes a party slot when it's needed: a target that
     -- runs away here (Team.trap_lead), or it's still to be trained to Mean
     -- Look - else it waits in the box, after the future catcher, the HM

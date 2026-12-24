@@ -28,11 +28,9 @@ local M = {}
 -- (long thinking lets frames pass - no stutter at 1x; data/frame_budget.lua)
 local okBudget, Budget = pcall(require, "data.frame_budget")
 if not okBudget then Budget = {check = function() end} end
-local scores, scoreCount = {}, 0
 local D, Fighter
 
 function M.setup(battleData, fighter)
-    scores, scoreCount = {}, 0
     D, Fighter = battleData, fighter
 end
 
@@ -138,118 +136,6 @@ function M.outspeed_level(mon, targets)
         if ok then return L end
     end
     return nil
-end
-
--- What mon can weaken safely at level L (its level now if nil): a set of
--- "species:level" keys over the targets' levels, and how many there are.
-function M.covers(mon, targets, L)
-    L = L or mon.level or 1
-    local me = M.at_level(mon.species, L, mon.dvs[1] >> 4, mon.dvs[1] & 15, mon.dvs[2] >> 4, mon.dvs[2] & 15, moves_by(mon, L))
-    local set, n = {}, 0
-    for _, t in ipairs(targets) do
-        Budget.check()
-        for l = t.low, t.high do
-            if can_weaken(me, M.at_level(t.species, l, 0, 0, 0, 0)) then set[t.species .. ":" .. l] = true; n = n + 1 end
-        end
-    end
-    return set, n
-end
-
--- A second, low-level catcher: how many of the targets'
--- levels mon can weaken safely that the main catcher (at its sweet spot)
--- can't - nil if none. A bit for bulk breaks ties: it has to take a hit
--- or two while it weakens.
--- main: what the main catcher covers (M.main_cover), so it's worked out once.
-function M.main_cover(catcher, targets)
-    if not catcher then return {} end
-    local band = M.band(catcher, targets)
-    return (M.covers(catcher, targets, band.train))
-end
-M.FAST_HITS = 4
-M.SECOND_TOLERANCE = 0.02
-M.SECOND_MAX_UP = 30
-local function weaken_hits(me, them)
-    local slot, id = Fighter.weaken_move({moves = me.moves, level = me.level, atk = me.atk, sat = me.sat, t1 = me.t1, t2 = me.t2, item = 0}, them)
-    if not slot then return nil end
-    local e = Fighter.expected(me, them, id)
-    if e <= 0 then return nil end
-    return math.max(1, math.ceil(them.hp * (1 - (Fighter.CATCH_HP or 0.4)) / e))
-end
-M.weaken_hits = weaken_hits
-function M.second_value(mon, main, targets, L)
-    Budget.check()
-    L = L or mon.level or 1
-    local me = M.at_level(mon.species, L, mon.dvs[1] >> 4, mon.dvs[1] & 15, mon.dvs[2] >> 4, mon.dvs[2] & 15, moves_by(mon, L))
-    local v, gain = 0, 0
-    for _, t in ipairs(targets) do
-        Budget.check()
-        for l = t.low, t.high do
-            if not main[t.species .. ":" .. l] then
-                local h = weaken_hits(me, M.at_level(t.species, l, 0, 0, 0, 0))
-                if h then gain = gain + 1; v = v + math.min(1, M.FAST_HITS / h) end
-            end
-        end
-    end
-    return v, gain
-end
-local function next_evolution_level(sp)
-    for _, e in ipairs(D.evos and D.evos[sp] or {}) do
-        if e[1] == "level" then return tonumber(e[2]) end
-    end
-    return nil
-end
-local function second_score(mon, main, targets)
-    local from = mon.level or 1
-    local to = math.min(100, from + M.SECOND_MAX_UP)
-    local evo = next_evolution_level(mon.species)
-    if evo then to = math.min(to, evo - 1) end
-    -- (its best level over its whole range - from Lv 2; one already past it
-    -- stays where it is: no more EXP to chase a second-best further up)
-    local best, bestL, bestGain
-    for L = math.min(from, 2), math.max(from, to) do
-        local v, g = M.second_value(mon, main, targets, L)
-        if v > 0 and (not best or v > best + 1e-9) then best, bestL, bestGain = v, L, g end
-    end
-    if not best then return nil end
-    for L = math.min(from, 2), bestL - 1 do
-        local v, g = M.second_value(mon, main, targets, L)
-        if v > 0 and v >= best * (1 - M.SECOND_TOLERANCE) then best, bestL, bestGain = v, L, g; break end
-    end
-    if bestL < from then
-        best, bestGain = M.second_value(mon, main, targets, from)
-        bestL = from
-        if best <= 0 then return nil end
-    end
-    local b = D.species[mon.species][1]
-    return best + (b[1] + b[3] + b[6]) / 1000, bestL, bestGain
-end
-
--- The hourly team refresh can reuse this simulation even when HP, EXP
--- or box slots change. Only coverage inside the target ranges is read.
-function M.second_score(mon, main, targets)
-    local parts = {mon.species, mon.level or 1, mon.dvs[1], mon.dvs[2],
-        M.FAST_HITS, M.SECOND_MAX_UP, M.SECOND_TOLERANCE, Fighter.CATCH_HP or 0.4,
-        table.concat(mon.moves or {}, ",")}
-    local badges = {}
-    for typ, boosted in pairs(Fighter.badgeTypes or {}) do
-        if boosted then badges[#badges + 1] = typ end
-    end
-    table.sort(badges)
-    parts[#parts + 1] = Fighter.badgeTypes and table.concat(badges, ",") or "all"
-    for _, t in ipairs(targets) do
-        parts[#parts + 1] = table.concat({t.species, t.low, t.high}, ":")
-        for l = t.low, t.high do
-            parts[#parts + 1] = main[t.species .. ":" .. l] and "1" or "0"
-        end
-    end
-    local key = table.concat(parts, "|")
-    local hit = scores[key]
-    if not hit then
-        hit = table.pack(second_score(mon, main, targets))
-        if scoreCount >= 256 then scores, scoreCount = {}, 0 end
-        scores[key], scoreCount = hit, scoreCount + 1
-    end
-    return table.unpack(hit, 1, hit.n)
 end
 
 -- A wild one's moves at level L: its level-up moves up to L, the newest

@@ -144,10 +144,6 @@ M.RESERVED_LINES = {
 -- prefer_evolve() -> {[fp] = true}: the copy that's the line's last form
 -- before any other of its species - the headbutter (play sets it). nil: none.
 M.prefer_evolve = nil
--- reserved() -> {[fp] = true}: team members whose job needs the form they
--- have - the second catcher (a Zubat at Lv 8-10; play sets it). Each is the copy of its species that stays as it is: never given an
--- evolution. nil: none.
-M.reserved = nil
 -- flag(name) -> whether that event flag is set (play sets it): a section's
 -- locked maps (sections.lua) count only once theirs is. nil: all open.
 M.flag = nil
@@ -751,7 +747,6 @@ function M.plan(section, owned, opts)
     -- its attacking stat), then how far it is (M.train_level), then who it
     -- is (fp) - the SLOWEST stays as it is, the FASTEST spare gets the way
     -- with the most levels to train)
-    local reserved = M.reserved and M.reserved() or {}
     local prefer = M.prefer_evolve and M.prefer_evolve() or {}
     for sp, l in pairs(pool) do
         Budget.check()
@@ -759,9 +754,6 @@ function M.plan(section, owned, opts)
         local happy = M.happiness_ahead(sp)
         for _, m in ipairs(l) do m._cost = M.train_cost(m, target) end
         table.sort(l, function(a, b)
-            -- (a reserved one first: it's the one that stays - take(sp))
-            local ra, rb = reserved[a.fp or ""] == true, reserved[b.fp or ""] == true
-            if ra ~= rb then return ra end
             -- (the preferred one last: the one taken to evolve - the
             -- headbutter becomes the Slowbro, even if another is further)
             local pa, pb = prefer[a.fp or ""] == true, prefer[b.fp or ""] == true
@@ -779,8 +771,6 @@ function M.plan(section, owned, opts)
     local function take(sp, highest)
         local l = pool[sp]
         if not l or #l == 0 then return nil end
-        -- (a reserved one is never taken to evolve: only as the one that stays)
-        if highest and reserved[l[#l].fp or ""] then return nil end
         return table.remove(l, highest and #l or 1)
     end
     -- 0. the team's lines (M.RESERVED_LINES - the catcher's, the HM
@@ -973,9 +963,6 @@ function M.plan(section, owned, opts)
             keepers[k][f.species] = (keepers[k][f.species] or 0) + 1
         end
     end
-    -- (the weakener never evolves, in any section - M.reserved: a safety net,
-    -- it gets no EXP past its level anyway)
-    for fp in pairs(reserved) do keepers[fp] = true end
     -- (and the earlier sections' keepers of forms this section doesn't
     -- have: section 1's only Ledyba, Spinarak or Sentret would evolve as a
     -- specialist trained for Bugsy, and section 1 is never planned again -

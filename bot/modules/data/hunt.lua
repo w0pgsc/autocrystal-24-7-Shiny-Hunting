@@ -44,7 +44,7 @@ M.joey = nil        -- data/joey.lua (set by play): balls low -> the Mart, or Jo
 -- nil, front = fn(fp), restore = fn()}.
 M.training = nil
 -- role_catch(time, spot) -> {[species] = fn(level) -> bool}, why - or nil: the
--- regular Pokemon worth catching now for an empty catcher or second-catcher
+-- regular Pokemon worth catching now for an empty catcher or trapper
 -- slot (set by play: data/team.lua decides who fits).
 M.role_catch = nil
 -- The times of day in turn, when each starts (Crystal: morning 4:00, day
@@ -823,7 +823,7 @@ M.FIELD_LEVEL = {old = 10, good = 20, super = 40, headbutt = 10, rocksmash = 15}
 -- plan from there serves them all: data/world.lua's flows); nil while
 -- there's none. The way there (the tiles to pace on, the walk, a TM on the
 -- way) is planned as soon as the spot is known, and again when the story
--- state changes; who leads and the second catcher's score only in the last
+-- state changes; who leads only in the last
 -- minutes - the party can still change till then.
 function M.prepare_rotation(time, current, upcoming, opts, anchor)
     local block = M.NEXT_TIME[time]
@@ -881,13 +881,6 @@ function M.prepare_rotation(time, current, upcoming, opts, anchor)
             Warmup.register("next rotation: TM " .. i, function()
                 M.rotation_items.warm_tm(block, i, from())
             end, tms, true)
-        end
-    end
-    if M.warm_second then
-        for i = 1, 6 do
-            Warmup.register("next rotation: second catcher " .. i, function()
-                M.warm_second(i)
-            end, window, true)
         end
     end
 end
