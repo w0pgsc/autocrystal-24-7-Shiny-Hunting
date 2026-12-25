@@ -141,16 +141,17 @@ Sleep alone isn't enough. Sleep Powder misses 1 time in 4, and after a miss a Te
 
 So the team gets a **trapper**: a **Gastly**. It knows Hypnosis from Lv 1 and learns **Mean Look at Lv 13**. It's picked only while the section still needs a Pokémon that can run away, before the specialists (so a shiny Gastly isn't used up as a fighter). Like the catcher, it may be a **regular** Pokémon until a shiny one can take over: the story catches a regular Gastly on Route 31 at night (5% of encounters there), right after the catcher is trained, so Butterfree's Sleep Powder can catch it the careful way (the starter's Normal moves can't touch a Ghost). If it's daytime, the hunt goes for one at night. A shiny Gastly takes over at the next Pokémon Center and only leads once it knows Mean Look; until then the catcher leads, as if there were no trapper. The trapper only takes a party slot while a target that runs away is hunted, or while it trains to Mean Look. Otherwise it waits in the box, so the future catcher and the HM slave keep their places.
 
-**How far it's trained: speed.** Mean Look has to come first. When the wild Pokémon is the faster one, the game checks for running away at the very start of the turn, before ours moves. So the trapper is trained to Lv 13, **or to the level where it outspeeds every Pokémon that can run away still needed in the section** (at its highest level there, with the best Speed DV), whichever is higher. After that it gets no more EXP, and it never comes in as a switch-training partner. Night Shade at Lv 21 does no harm: the trapper never attacks a target that can run away. The section ahead decides the level:
+**How far it's trained: speed.** Mean Look has to come first. When the wild Pokémon is the faster one, the game checks for running away at the very start of the turn, before ours moves. So the trapper is trained to Lv 13, **or to the level where it outspeeds every Pokémon that can run away still needed in the section** (at its highest level there, with the best Speed DV), whichever is higher. After that it gets no more EXP, and it never comes in as a switch-training partner. Night Shade at Lv 21 does no harm: the trapper never attacks a target that can run away. The section ahead decides the level. These are the levels where the bot first hunts each one:
 
-| Runs away | Where | Highest level | Base Speed | Gastly level to always outspeed it |
+| Runs away | Where | Its highest level there | Base Speed | Gastly level to always outspeed it |
 |---|---|---|---|---|
-| Teddiursa, Phanpy | Dark Cave, Routes 45-46 | 20 | 40 | 13 |
-| Unown | Ruins of Alph | 5 | 48 | 13 |
-| Snubbull, Magnemite | Routes 34-35, 38-39 | 18 | 30-45 | 13 |
-| Quagsire | Ruins of Alph, Union Cave | 30 | 35 | about 20 |
-| Delibird | Ice Path | 26 | 75 | about 30 |
-| Mr. Mime | Route 21 (Kanto) | 30 | 90 | high 30s |
+| Teddiursa, Phanpy | Dark Cave (Violet side), Route 46 | 2 | 40 | 13 |
+| Unown | Ruins of Alph, inner chamber | 5 | 48 | 13 |
+| Snubbull | Routes 34-35 | 12 | 30 | 13 |
+| Magnemite | Routes 38-39 | 16 | 45 | 13 |
+| Quagsire | outside the Ruins of Alph, Union Cave's lowest floor | 22 | 35 | 15 |
+| Delibird | Ice Path | 26 | 75 | 30 (25 as a Haunter) |
+| Mr. Mime | Route 21 (Kanto) | 30 | 90 | 40 (34 as a Haunter) |
 
 **Where a target that can run away is hunted, the trapper leads** (Teddiursa in Dark Cave, Phanpy on Route 46, Unown in the Ruins). It has to be out from the first turn: switching it in costs a turn in which the target can still run. When that shiny shows up:
 
@@ -158,7 +159,7 @@ So the team gets a **trapper**: a **Gastly**. It knows Hypnosis from Lv 1 and le
 2. **Hypnosis** until it's asleep. A miss costs nothing now: it's trapped.
 3. **Balls**, with no switching, which would end the trap. If it wakes up, Hypnosis again.
 
-Gastly is close to untouchable there: Ghosts are immune to Normal moves, which is all a low-level Phanpy knows (Tackle, later Flail), and a Teddiursa only hurts it once it knows Lick (Lv 8).
+Gastly is close to untouchable there: Ghosts are immune to Normal moves, and those are the only attacks a Lv 2 Teddiursa (Scratch) or Phanpy (Tackle) knows.
 
 A sleeping Pokémon at full HP gets a third of its catch rate plus 10 (out of 256):
 
@@ -306,12 +307,12 @@ Fixed-damage moves (Seismic Toss, Sonic Boom, Super Fang) don't count as super e
   So a Flying-type goes where Bug and Grass types live and a Grass-type where the Geodude are. A trainee only runs from wild Pokémon that can **poison, paralyse or put it to sleep**, because the teammate coming in would take that free hit: Spinarak at night costs a Weedle a third of its encounters. A super-effective move doesn't matter (the teammate takes it), and a trainee with no attack yet, like a Lv 5 Hoppip before Tackle, still switch-trains for half the EXP. Before each round of paces the bot works it out again, so as the trainee gets stronger (fights alone, kills faster) the map moves with it, but only to one at least 20% better, so it doesn't go back and forth. Spots are rated **at full PP**: a move that's run out comes back at the next Center, so a spent Bite doesn't make the current route look worse. Example, a Lv 8 Pidgey in the morning: Route 31 at about 170 EXP a minute, Route 36 140; at Lv 16, Route 36 is the better one (about 210 a minute).
   - **While hunting too:** when someone is in training (the headbutter, a new catcher...), the hunt goes to that trainee's best EXP map instead of the planned spot, and goes back once it's trained. A swarm still comes first, and so does catching a missing catcher. Shinies met on the training map are caught as always.
   - A map that opens with the story (Slowpoke Well, Ilex Forest) is a training spot once it's open.
-  - Training doesn't go to Ilex Forest for its Big Mushrooms. For the headbutter Slowpoke by day:
+  - Training doesn't go to Ilex Forest for its Big Mushrooms. This is the EXP a minute our own Slowpoke, the headbutter, gets on each map by day. The wild Pokémon there are Lv 5 to 8:
 
-    | Slowpoke | Ilex Forest | Union Cave B1F | Route 33 | Slowpoke Well |
+    | Our Slowpoke's level | Ilex Forest | Union Cave B1F | Route 33 | Slowpoke Well |
     |---|---|---|---|---|
-    | Lv 7 | 59 EXP/min | 106 | 96 | 53 |
-    | Lv 25-33 | 185 | 322 | 289 | 134 |
+    | 7 | 59 | 106 | 96 | 53 |
+    | 25 to 33 | 185 | 322 | 289 | 134 |
 
     Ilex gives about 58% of the best rate: training it to Lv 34 there would take about 3.8 hours instead of 2.2, for about one mushroom. The mushrooms come with the shiny hunt in Ilex anyway (section 10). The switch is there if wanted: a section's `grind` map in `sections.lua` takes all the training, a swarm still first.
 - **Only fights worth the time:** on a training spot the bot knows its EXP a minute. A fight is only worth it if its EXP beats what the extra seconds over a run (about 4) earn there on average; otherwise it runs. A Lv 35 trainee gets about 16 EXP from a Lv 2 Rattata alone, or 8 shared, while the 10 to 15 extra seconds are worth about 30 on that spot, so it runs. A Lv 5 Bellsprout in one Gust is about 46 EXP, so it fights. And a trainee that can't hurt the wild one never lets a teammate switch into one that can poison, paralyse or put it to sleep: a Gastly's Hypnosis kept the teammate asleep for 7 turns, for half of a Lv 5 Gastly's EXP.
