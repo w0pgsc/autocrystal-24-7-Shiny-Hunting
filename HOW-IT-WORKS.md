@@ -1,6 +1,6 @@
 # How the Bot Works, in Detail
 
-The [README](README.md) gives the overview, the [FAQ](FAQ.md) the odds. This page goes through every decision the bot makes, with the numbers behind it. They're all the bot's own: during the run nobody picks a route, a team member, a move or a ball for it. What people wrote beforehand are the rules it decides by. The numbers come from the bot's code (file names in brackets), the game's code (the [pokecrystal disassembly](https://github.com/pret/pokecrystal)), and the bot's logs at normal speed.
+The [README](README.md) gives the overview, the [FAQ](FAQ.md) the odds. This page goes through every decision the bot makes, with the numbers behind it. The numbers come from the bot's code (file names in brackets), the game's code (the [pokecrystal disassembly](https://github.com/pret/pokecrystal)), and the bot's logs at normal speed.
 
 - [1. Where to Hunt: the Planner](#1-where-to-hunt-the-planner)
 - [2. Picking a Spot](#2-picking-a-spot)
@@ -437,7 +437,7 @@ The total the game asks for is checked against the bot's own sum before YES.
 
 *(`modules/data/guard.lua`, `recover.lua`, `supervisor.lua`)*
 
-Nobody is there to help, so the bot watches itself. A guard looks for progress all the time: the player's position, battles starting or ending, HP, money, items, new lines in the log. After **10 minutes without any**, or when something goes wrong in its code, it stops what it was doing and recovers:
+A guard looks for progress all the time: the player's position, battles starting or ending, HP, money, items, new lines in the log. After **10 minutes without any**, or when something goes wrong in its code, it stops what it was doing and recovers:
 
 1. A soft reset that was cut short: back into the saved game.
 2. A battle that's still going: run from a wild Pokémon, fight a trainer. A wild shiny is never touched here, it's caught first.

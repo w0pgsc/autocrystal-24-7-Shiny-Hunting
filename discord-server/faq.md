@@ -6,14 +6,14 @@ Yes. What you see is the game running right now, at normal speed. Nothing is rec
 
 ## Is anyone controlling the bot?
 
-No. Once it's started, the bot plays on its own:
+No, the bot plays the game:
 - it plays the story;
 - it works out where and when to hunt;
 - it builds its team, and replaces members when a better shiny comes along;
-- it trains, evolves, earns its own money, shops, heals and sorts the PC;
-- when it gets stuck, it finds its own way out.
+- it trains, evolves, earns money, shops, heals and sorts the PC;
+- when it gets stuck, it goes back to a Pokémon Center and carries on from there.
 
-Nobody sits at the controls. What was decided beforehand are the rules it follows, like "no breeding" or "every team member ends up shiny".
+The rules it follows are written into its code, like "no breeding" or "every team member ends up shiny".
 
 ## Is the game modified?
 
@@ -140,8 +140,8 @@ The bot keeps shiny leads anyway, because the whole team is meant to be shiny.
 ## How long will it take?
 
 From a fresh start, on average:
-- **The first phase** (everything before Falkner): about **923 days**
-- **The whole challenge:** about **3,843 days**, ten and a half years
+- **The first phase** (everything before Falkner): about **920 days**
+- **The whole challenge:** about **3,803 days**, a little over ten years
 
 That covers everything the bot does: the hunt for wild Pokémon, the soft resets, the Bug-Catching Contest, training, evolving and the story.
 
@@ -176,7 +176,7 @@ Without breeding, some Pokémon can't be had: the baby Pokémon that only come f
 
 The starter, Sudowoodo, Raikou, Entei, Suicune, Lugia, Ho-Oh and gifts like Eevee or Shuckle: the game gives you each of them once. So the bot does what players do. It saves, checks the Pokémon and **soft-resets** until it's shiny.
 
-At normal speed that's 8,192 resets on average, about **4.7 days per Pokémon**. The red Gyarados is always shiny, so it takes no resets.
+At normal speed that's 8,192 resets on average, about **2.1 days per Pokémon**. The red Gyarados is always shiny, so it takes no resets.
 
 **Raikou and Entei** take longer, because they roam and have to be found again after every reset. The estimate for both together is about **2 months**.
 

@@ -14,7 +14,7 @@
 
 ## Table of Contents
 
-- [Nobody's Playing: the Bot Decides](#nobodys-playing-the-bot-decides)
+- [What the Bot Does](#what-the-bot-does)
 - [The Challenge](#the-challenge)
 - [The Ground Rules](#the-ground-rules)
 - [How a Section Works](#how-a-section-works)
@@ -31,13 +31,10 @@
 - [Rare Moments](#rare-moments)
 - [The Stream and Discord](#the-stream-and-discord)
 - [The Code](#the-code)
-- [Status](#status)
 
-## Nobody's Playing: the Bot Decides
+## What the Bot Does
 
-There's no one behind the controller and no one steering from the side. Once it's started, the bot runs the whole game on its own and makes every decision itself:
-
-| The bot... | How it decides |
+| The bot... | How |
 |---|---|
 | **plays the story** | walks to each event, talks to people, fights the trainers in its way and picks up what the story needs, found by the game's own event flags |
 | **decides where and when to hunt** | works out the best plan for the whole section from every encounter table, then goes where the plan is furthest behind ([Picking Targets](#picking-targets-where-and-when-to-hunt)) |
@@ -47,13 +44,13 @@ There's no one behind the controller and no one steering from the side. Once it'
 | **catches the shinies** | sleep, Mean Look, ball choice: worked out turn by turn from the game's damage and catch formulas ([Catching a Shiny](#catching-a-shiny)) |
 | **fights every battle** | picks moves, switches and runs from bad fights ([Battles](#battles)) |
 | **evolves the dex** | decides which copy evolves and which stays, and trains it there ([Evolutions](#evolutions)) |
-| **farms its own money** | takes Joey's number, answers his calls, beats him again and again, and saves up; later on, better-paying trainers and Big Mushrooms take over ([Money and Shopping](#money-and-shopping)) |
+| **earns money** | takes Joey's number, answers his calls, beats him again and again, and saves up; later on, better-paying trainers and Big Mushrooms take over ([Money and Shopping](#money-and-shopping)) |
 | **shops and heals** | buys balls and potions when it needs them, and decides when a Pokémon Center is worth the walk ([Healing](#healing)) |
 | **runs its PC** | deposits, withdraws and changes boxes ([The PC](#the-pc)) |
 | **equips held items** | gives each fighter the held item worth most to its moves: a type booster for its main attacks, Leftovers, Quick Claw ([Held items](HOW-IT-WORKS.md#held-items)) |
 | **picks up items** | every TM in the world (lying about, given away, or bought at the department stores), the item balls, hidden items and held-item gifts close to where it walks (the weekday siblings on their day), by the game's own flags ([Items](HOW-IT-WORKS.md#items-lying-about-and-what-people-give)) |
 
-What people decide is the **rules**: this README, written into the bot's code before the run, plus a few settings (like the HP to heal at). During the run nobody picks a route, a team member or a move.
+The rules it follows are the ones in this README. They're written into the bot's code, along with a few settings (like the HP to heal at).
 
 ## The Challenge
 
@@ -75,7 +72,7 @@ It's a *living* dex: one shiny for every form. Three shiny Zubat means one stays
 
 ## How a Section Works
 
-Each section ends at a gym. Inside a section the bot loops, deciding each step itself:
+Each section ends at a gym. Inside a section the bot goes through these steps:
 
 1. **Story** up to the next gym: it plays the events, trainers and items on the way.
 2. **Hunt** until every shiny the section offers is caught: it plans where to go, builds and retrains its team, and farms money as it needs it.
@@ -86,7 +83,7 @@ The first section is everything before Falkner's gym: Routes 29 to 31, Route 36 
 
 The gym's trainers are beaten during the story. The leader waits until the section's hunt and evolving are done, because his win also marks his trainers as beaten. A loss means 2 more levels of training, then the fight again. ([The gym leader, and the rival](HOW-IT-WORKS.md#the-gym-leader-and-the-rival))
 
-**Trade evolutions are left out** (Gengar, Golem, Machamp, Alakazam, Politoed, Steelix, ...): the bot plays alone, there's nobody to trade with.
+**Trade evolutions are left out** (Gengar, Golem, Machamp, Alakazam, Politoed, Steelix, ...): they need a second game to trade with.
 
 ## The Sections and How Long They Take
 
@@ -118,17 +115,17 @@ Each section only needs what the ones before it didn't give: a Pidgey line finis
 
 *Days on average* is non-stop hunting for that section's wild Pokémon, from the simulation below. *Lucky / unlucky* is how fast the luckiest tenth and how slow the unluckiest tenth of the runs are. A percentage is the best chance to meet that Pokémon in one encounter anywhere in the section.
 
-**The whole challenge: about 3,843 days,** ten and a half years. That's the hunt above plus everything else the bot has to do:
+**The whole challenge: about 3,803 days,** a little over ten years. That's the hunt above plus everything else the bot has to do:
 
 | | Days |
 |---|---|
 | The hunt for wild Pokémon | 3,691 |
 | The Bug-Catching Contest: the hours it takes from the hunt | 72 |
-| Soft resets for 15 one-time Pokémon | 71 |
+| Soft resets for 15 one-time Pokémon | 32 |
 | Evolutions, team training, the story and the gyms | 9 |
-| **Everything** | **3,843** |
+| **Everything** | **3,803** |
 
-The first section alone, with the shiny starter, its evolutions and its story, is about **923 days**. `!eta` in the YouTube chat works with the same calculation and does it again after every catch.
+(Each line is rounded, so they add up to one more.) The first section alone, with the shiny starter, its evolutions and its story, is about **920 days**. `!eta` in the YouTube chat works with the same calculation and does it again after every catch.
 
 ### The Bug-Catching Contest
 
@@ -154,7 +151,7 @@ Some Pokémon come only once per game. The bot soft-resets for these until they'
 - **In Johto:** the starter, the Togepi egg, the Odd Egg, Abra, Cubone and Wobbuffet from Goldenrod's Game Corner, Sudowoodo, Eevee, an Electrode in the Rocket hideout, Dratini and Tyrogue.
 - **In Kanto:** Porygon from Celadon's Game Corner, Snorlax and Lugia.
 
-A reset took 50 seconds on average for the starter (measured over 1,607 of them), so one at 1 in 8,192 is about 4.7 days at normal speed. Abra and Cubone are needed twice, which makes 15 in all: about 71 days together. The Odd Egg is shiny 1 time in 7. The red Gyarados is always shiny.
+A reset takes 22 seconds on average for the starter (measured over 4,399 of them), so one at 1 in 8,192 is about 2.1 days at normal speed. Abra and Cubone are needed twice, which makes 15 in all: about 32 days together. The Odd Egg is shiny 1 time in 7. The red Gyarados is always shiny.
 
 **Not built yet:** Raikou, Entei, Suicune, Ho-Oh and the Friday Lapras.
 
@@ -164,7 +161,7 @@ A reset took 50 seconds on average for the starter (measured over 1,607 of them)
 - **On the same route, a wild encounter is the beast about 10% of the time** (100/256, then 1 in 4 for that beast).
 - The bot can read where each one is from the game's memory and cross map borders until one lands on its route: about a minute. Then around 10 encounters at ~23 seconds: **roughly 5 minutes per beast, about 10½ for both** in one attempt.
 
-On average that's about 4,100 attempts until the first of the two is shiny (both are checked each time), then about 8,200 more for the other alone: **about 2 months for the pair**, where the 4.7 days a Pokémon above would have said 9.
+On average that's about 4,100 attempts until the first of the two is shiny (both are checked each time), then about 8,200 more for the other alone: **about 2 months for the pair**, where the 2.1 days a Pokémon above would have said 4.
 
 Catching a shiny one is its own fight: they **always run away** unless trapped, so the trapper has to be faster. A shiny always has Speed DV 10, so a shiny Raikou has exactly 105 Speed at Lv 40: a Haunter needs Lv 46 to 53 for that, depending on its own Speed DV (Entei: 40 to 47). And their **catch rate is 3**, about 5% per Ultra Ball even asleep, so around 20 balls.
 
@@ -186,7 +183,7 @@ Every tree map is assumed to have a rare tree for the bot's Trainer ID. Yanma is
 
 **The rest of the day is in the speeds.** Joey, Pokémon Centers, shopping, catches, walks and restarts all cost time. Over four whole days on the stream, the bot still met 5% more Pokémon than the speeds above allow, so nothing is added for them.
 
-**Resets, training and story:** 50 seconds a reset, as measured for the starter. The training comes from the EXP every evolution needs, adjusted to how long the first section's took in a test run. The story's hours come from the first section on the stream and two test runs of the game.
+**Resets, training and story:** 22 seconds a reset, as measured for the starter. The training comes from the EXP every evolution needs, adjusted to how long the first section's took in a test run. The story's hours come from the first section on the stream and two test runs of the game.
 
 **What it leaves out,** and what makes the real run longer:
 
@@ -199,8 +196,6 @@ The fishing, Headbutt and Rock Smash speeds are estimates until the stream gets 
 ## Picking Targets: Where and When to Hunt
 
 *The maths and an example: [the planner](HOW-IT-WORKS.md#1-where-to-hunt-the-planner) and [picking a spot](HOW-IT-WORKS.md#2-picking-a-spot).*
-
-Nobody tells the bot where to go: it decides where and when to hunt by itself.
 
 Every Pokémon has its own places and times: Gastly only at night, Teddiursa only in the morning, Dunsparce at 1% in Dark Cave. The bot knows every encounter table of the game, by map and time of day.
 
@@ -228,7 +223,7 @@ This is the plan at the very start, with nothing caught yet:
   <img src="images/team.png" alt="The team: starter, catcher, trapper, specialist, HM slave" width="640">
 </p>
 
-The bot builds its own team. Nobody picks a team member: the bot decides who fills each job from the Pokémon it has caught, and replaces them when something better comes along. Six slots, each with a job:
+The team is built from the Pokémon the bot has caught, and members are replaced when something better comes along. Six slots, each with a job:
 
 - **The starter** (Totodile) fights the story battles and gym leaders, alongside the specialists. It's not guaranteed a place: if three shinies make a clearly better team, it goes to the box.
 - **The catcher** puts the shiny to sleep. Always the **Butterfree line**: it learns Sleep Powder at Lv 15, which lands 75% of the time (Hypnosis 60%), and it's trained until it outspeeds everything still wanted in the section. A regular Caterpie does the job until a shiny one takes over. ([Why, in numbers](FAQ.md#why-does-the-bot-catch-with-a-butterfree))
@@ -237,15 +232,15 @@ The bot builds its own team. Nobody picks a team member: the bot decides who fil
 - **The headbutter** joins in the second section, for the Headbutt trees: a shiny Slowpoke, which learns Headbutt at Lv 34.
 - **The HM slave** carries the field moves (Cut, Surf, Strength, Whirlpool, ...) so nobody else has to. It's the **first shiny Sentret** the bot catches, evolved into a Furret. The only Pokémon that can take its job is a **shiny Krabby**, levelled into a Kingler.
 
-The catcher and the trapper are the only jobs a regular Pokémon may do. Everything else is a shiny the bot caught itself. When a better shiny comes along, the bot gives it the job on its own: it walks to a Pokémon Center, swaps the newcomer in from the PC and trains it.
+The catcher and the trapper are the only jobs a regular Pokémon may do. Everything else is a shiny from the run. When a better shiny comes along, it gets the job: the bot walks to a Pokémon Center, swaps the newcomer in from the PC and trains it.
 
-**Training:** the bot decides who needs levels and trains them itself. Specialists are trained to the next big fight's top level + 2 (Falkner's Pidgeotto is Lv 9, so Lv 11). A trainee fights alone when it wins comfortably, for double EXP, and switches out at the start of a fight otherwise, to share it.
+**Training:** specialists are trained to the next big fight's top level + 2 (Falkner's Pidgeotto is Lv 9, so Lv 11). A trainee fights alone when it wins comfortably, for double EXP, and switches out at the start of a fight otherwise, to share it.
 
 ## Catching a Shiny
 
 *Turn by turn, with every limit: [catching a shiny](HOW-IT-WORKS.md#4-catching-a-shiny-turn-by-turn).*
 
-When a shiny appears, the bot catches it by itself, deciding every turn:
+When a shiny appears:
 
 1. **Sleep.** The catcher uses its sleep move until the shiny is asleep, as often as it takes.
 2. **Throw.** As soon as it sleeps, the balls go at it, at full HP. Attacking first would only save a few balls, takes minutes, and every hit is a risk.
@@ -261,7 +256,7 @@ If the shiny wakes up, it's put back to sleep. The chance per ball on a sleeping
 
 *Move choice, switching, running and training in detail: [battles](HOW-IT-WORKS.md#5-battles).*
 
-The bot fights every battle itself: story trainers, gym leaders, Joey, wild Pokémon. Every choice uses the real numbers from the game: types, stats, stat changes, moves and damage rolls.
+This covers story trainers, gym leaders, Joey and wild Pokémon. Every choice uses the real numbers from the game: types, stats, stat changes, moves and damage rolls.
 
 - **Best move:** the one that knocks the opponent out fastest, counting accuracy. Stat moves (Leer, Growl, ...) are used when they save a turn and it's safe.
 - **Switching:** to a teammate that clearly does better, after a faint to the best matchup, and when the trainer's next Pokémon is a bad match.
@@ -282,7 +277,7 @@ The bot works out which forms the living dex still needs, picks which copy evolv
 
 ## Money and Shopping
 
-The bot farms its own money. It comes from **Youngster Joey**: the bot takes his phone number, and every time he calls for a rematch it goes to fight his Rattata, **$64** a win. Cave maps have no phone signal, so the bot weighs that in when it's waiting for his call.
+Before the second section, the money comes from **Youngster Joey**: the bot takes his phone number, and every time he calls for a rematch it goes to fight his Rattata, **$64** a win. Cave maps have no phone signal, so the bot weighs that in when it's waiting for his call.
 
 From the second section on, better money takes over: wild Paras in Ilex Forest hold **Big Mushrooms** ($2,500 each) now and then, and **Fisher Ralph** pays far more for a rematch than Joey, whose number is then deleted ([the details](HOW-IT-WORKS.md#from-the-second-section-big-mushrooms-and-the-phone)).
 
@@ -309,12 +304,12 @@ The bot has a map of the whole game, made from the game's own data: every map, e
 
 - **Routes** are planned like a player would walk them: around trainers it hasn't fought, around tall grass when it's not hunting, and over ledges only in the right direction.
 - **Hunting** means walking loops through the grass or cave, not standing still.
-- **When it gets stuck**, it notices by itself: after 10 minutes without progress it backs out of whatever it was doing, heals at the nearest Pokémon Center and starts again from there.
+- **When it gets stuck**, it recovers: after 10 minutes without progress it backs out of whatever it was doing, heals at the nearest Pokémon Center and starts again from there.
 - **The story** is played the same way: the bot finds the next event by its flag in the game's memory (the same way the game knows what has happened), walks there and does it.
 
 ## The PC
 
-The party has 6 slots, a box has 20. The bot uses **Bill's PC** itself:
+The party has 6 slots, a box has 20. The bot uses **Bill's PC**:
 
 - deposits shinies that aren't on the team;
 - withdraws the ones it needs, e.g. one set aside to evolve, or a new team member;
@@ -338,7 +333,7 @@ Beyond shinies the bot watches for everything rare and calls it out on the strea
 
 - **The stream** runs around the clock on its own server, on YouTube.
 - **The overlay** is drawn in the game's own style: Gen 2 text boxes, fonts and sprites. It shows the current encounter, the targets and how they compare to their odds, the team, recent shinies, the shiny dex, and a log of what the bot is doing and why.
-- **The YouTube chat** can ask the bot things: `!target`, `!shinies`, `!encounters`, `!next`, `!locationodds`, `!eta`, `!time` and `!clip`. `!commands` lists them. After a catch, `!nickname` suggests a name for the new shiny.
+- **The YouTube chat** can ask the bot things: `!target`, `!shinies`, `!encounters`, `!next`, `!locationodds`, `!eta`, `!time` and `!clip`. `!commands` lists them, and `!discord` posts the Discord link. `!nickname` enters a name for the next shiny: when it's caught, one of the names is drawn. `!nicknamepool` shows the names in the pool.
 - **Clips:** every needed shiny gets a clip of its encounter and catch.
 - **[Discord](https://discord.gg/xmR8YGtyCh):** every shiny, perfect DV and 0/0/0/0 is posted the moment it shows up: sprite, DVs, Hidden Power, how often that species has been met, and whether the catch worked. There's a daily log too, and new autocrystal releases are posted there.
 
@@ -346,24 +341,7 @@ Beyond shinies the bot watches for everything rare and calls it out on the strea
 
 The stream bot is open source, and it's in this repository. The copy here is updated now and then, so it can be behind the one on the stream, and a file named in [How it works](HOW-IT-WORKS.md) may not be in it yet.
 
-- **`bot/`** is the bot itself, Lua scripts for BizHawk. `launcher.lua` starts it; `modules/play.lua` plays the game: story, hunting, battles, healing, shopping and the team; `modules/data/` holds the planner, walker, battle logic, team, PC, Mart and the game's data (maps, encounter tables, moves, built from the pokecrystal disassembly by `tools/`). The hunting modules (`wild.lua`, `fishing.lua`, `headbutt.lua`, ...) are the same ones the [autocrystal user bot](https://github.com/w0pgsc/autocrystal-Shiny-Hunting-Toolkit) uses.
+- **`bot/`** is the bot itself, Lua scripts for BizHawk. `launcher.lua` starts it; `modules/play.lua` plays the game: story, hunting, battles, healing, shopping and the team; `modules/data/` holds the planner, walker, battle logic, team, PC, Mart and the game's data (maps, encounter tables, moves, built from the [pokecrystal disassembly](https://github.com/pret/pokecrystal) by `tools/`). The hunting modules (`wild.lua`, `fishing.lua`, `headbutt.lua`, ...) are the same ones the [autocrystal user bot](https://github.com/w0pgsc/autocrystal-Shiny-Hunting-Toolkit) uses.
 - **`bot/chat/`** reads the YouTube chat and hands the commands to the bot. It needs a YouTube API key of your own (`bot/youtube.example.txt`).
-- **`bot/overlay/`** is the stream overlay: browser pages, drawn with the game's own tiles and font, fed by a small relay the bot talks to. During a fix or a restart, a **maintenance card** covers the whole stream: the Pokégear's clock card says since when it's paused, and why. It's switched on with the launcher's **Maintenance on** button (the reason goes in the box next to it), with `overlay/maintenance.ps1 -Why "..."`, or by the bot itself when it stops on its own. It stays on through a BizHawk restart and says "Back!" when the bot starts again.
+- **`bot/overlay/`** is the stream overlay: browser pages, drawn with the game's own tiles and font, fed by a small relay the bot talks to. The game's graphics aren't in this repository. During a fix or a restart, a **maintenance card** covers the whole stream: the Pokégear's clock card says since when it's paused, and why. It's switched on with the launcher's **Maintenance on** button (the reason goes in the box next to it), with `overlay/maintenance.ps1 -Why "..."`, or by the bot itself when it stops on its own. It stays on through a BizHawk restart and says "Back!" when the bot starts again.
 - **`discord-server/`** holds the Python tools that set up the Discord server and post releases, daily logs and the autocrystal README there.
-
-**Running it yourself:** put [BizHawk 2.11.1](https://github.com/TASEmulators/BizHawk/releases) into `BizHawk\` and your own Pokémon Crystal ROM wherever you like, then double-click `start.bat`. Sprites come from the Stats window's **Download sprites...** button, like in the user bot. The overlay needs the game's graphics in `bot/overlay/gfx/`, copied from the [pokecrystal disassembly](https://github.com/pret/pokecrystal); they aren't in this repository.
-
-## Status
-
-The stream is in testing and hasn't launched yet. At launch everything starts from zero: a new game, and the hunt for the shiny starter live from the first minute.
-
-**Built:** the whole game from the first step to Red, all 18 sections: the story, every gym, the Elite Four and Kanto, hunting in grass, caves and water, all three rods, Headbutt, Rock Smash, swarms, the Bug-Catching Contest, Game Corner prizes, soft resets for one-time Pokémon, the team, evolutions by level, friendship and stats, money, the PC, TMs and held items.
-
-**Tested in the game:**
-- **The first section** plays on the test stream at normal speed.
-- **Crystal from a new game to Whitney's badge** in one long test run, with regular Pokémon caught in place of shinies.
-- **The rest of the game, up to beating Red,** in a test run of the same code on Pokémon Gold, with a shortened hunt.
-
-Expect the code to change.
-
-**Not built yet:** stone evolutions, Raikou, Entei, Suicune, Ho-Oh and the Friday Lapras.

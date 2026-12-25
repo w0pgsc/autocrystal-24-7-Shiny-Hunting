@@ -42,7 +42,7 @@ Every number here comes from the game's own code (the [pokecrystal disassembly](
 - [Does the bot catch every shiny?](#does-the-bot-catch-every-shiny)
 - [Why does it keep fighting Youngster Joey?](#why-does-it-keep-fighting-youngster-joey)
 - [Why does the bot catch with a Butterfree?](#why-does-the-bot-catch-with-a-butterfree)
-- [Can I run the bot myself?](#can-i-run-the-bot-myself)
+- [Is there a version for my own hunts?](#is-there-a-version-for-my-own-hunts)
 - [Where do I get notified about shinies?](#where-do-i-get-notified-about-shinies)
 
 ## The basics
@@ -53,14 +53,14 @@ Yes. What you see is the game running right now, at normal speed. Nothing is rec
 
 ### Is anyone controlling the bot?
 
-No. Once it's started, the bot makes every decision on its own:
+No, the bot plays the game:
 - it plays the story;
 - it picks where and when to hunt;
 - it builds its team, and replaces members when a better shiny comes along;
-- it trains, evolves, farms its own money, shops, heals and runs the PC;
-- when it gets stuck, it finds its own way out.
+- it trains, evolves, earns money, shops, heals and runs the PC;
+- when it gets stuck, it goes back to a Pokémon Center and carries on from there.
 
-Nobody picks a route, a team member or a move during the run. What people decide are the rules it follows, written into its code beforehand, like "no breeding" or "the catcher is always the Butterfree line". The [README](README.md#nobodys-playing-the-bot-decides) lists every decision, and [How it works](HOW-IT-WORKS.md) explains how each one is made.
+The rules it follows are written into its code, like "no breeding" or "the catcher is always the Butterfree line". The [README](README.md#what-the-bot-does) has the overview, and [How it works](HOW-IT-WORKS.md) the details.
 
 ### Is the game modified?
 
@@ -217,8 +217,8 @@ The stream keeps the shiny lead anyway: the team is meant to be all shiny, and t
 
 From a fresh start, on average:
 
-- **The first section** (everything before Falkner): about **923 days**.
-- **The whole challenge:** about **3,843 days**, ten and a half years.
+- **The first section** (everything before Falkner): about **920 days**.
+- **The whole challenge:** about **3,803 days**, a little over ten years.
 
 That covers everything the bot does: the hunt for wild Pokémon, the soft resets, the Bug-Catching Contest, training, evolving and the story. It comes from simulating the bot's own plan with the game's real encounter tables, and from times measured on the stream and in test runs.
 
@@ -264,7 +264,7 @@ Without breeding some forms can't be finished: there's only one Eevee (from Bill
 
 Some Pokémon appear once per game: the starter, Sudowoodo, the red Gyarados, the three Rocket HQ Electrodes, Raikou, Entei, Suicune, Lugia, Ho-Oh, and gifts like Eevee or Shuckle. Lapras comes back only on Fridays. With no resets they'd be shiny 1 time in 8,192, so for these the bot does what players do with their starter: it **soft-resets** until the shiny shows up.
 
-At normal speed that's about 8,192 resets of about 50 seconds each, around **4.7 days per Pokémon** on average. The red Gyarados is always shiny, so it's free.
+At normal speed that's about 8,192 resets of about 22 seconds each, around **2.1 days per Pokémon** on average. The red Gyarados is always shiny, so it's free.
 
 The stream bot does this for the starter, gifts, Game Corner prizes and the ones that stand on the map, up to Snorlax and Lugia. Raikou, Entei, Suicune, Ho-Oh and the Friday Lapras aren't built yet.
 
@@ -274,7 +274,7 @@ The stream bot does this for the starter, gifts, Game Corner prizes and the ones
 
 ### Why no Gengar, Machamp or Alakazam?
 
-They evolve by trading. The bot plays alone, so trade evolutions are left out of the living dex: Gengar, Golem, Machamp, Alakazam, Politoed, Slowking, Steelix, Scizor, Kingdra and Porygon2.
+They evolve by trading. That needs a second game, so trade evolutions are left out of the living dex: Gengar, Golem, Machamp, Alakazam, Politoed, Slowking, Steelix, Scizor, Kingdra and Porygon2.
 
 ## The bot
 
@@ -338,9 +338,9 @@ Butterfree is also fast: the bot trains it until it moves before everything it s
 
 **Regular at first, shiny as soon as possible.** These two are the only jobs a regular (non-shiny) Pokémon may do. The bot needs them from the first hours, long before any shiny turns up. As soon as it catches a shiny Caterpie or Gastly, it trains that one and swaps it in. The regular one goes into the PC.
 
-### Can I run the bot myself?
+### Is there a version for my own hunts?
 
-Yes, both are open source. The [autocrystal user bot](https://github.com/w0pgsc/autocrystal-Shiny-Hunting-Toolkit) hunts wild, fishing, headbutt, egg and static shinies for you in BizHawk, on Gold, Silver and Crystal; that's the one to start with. The stream bot that plays the whole game is in [this repository](README.md#the-code), but it's still in testing and changes a lot.
+Yes, the [autocrystal user bot](https://github.com/w0pgsc/autocrystal-Shiny-Hunting-Toolkit) hunts wild, fishing, headbutt, egg and static shinies for you in BizHawk, on Gold, Silver and Crystal.
 
 ### Where do I get notified about shinies?
 
