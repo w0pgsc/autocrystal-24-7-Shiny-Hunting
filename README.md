@@ -18,7 +18,7 @@
 - [The Challenge](#the-challenge)
 - [The Ground Rules](#the-ground-rules)
 - [How a Section Works](#how-a-section-works)
-- [The Sections and How Long They Take](#the-sections-and-how-long-they-take)
+- [The Sections and How Long They Could Take](#the-sections-and-how-long-they-could-take)
 - [Picking Targets: Where and When to Hunt](#picking-targets-where-and-when-to-hunt)
 - [The Team](#the-team)
 - [Catching a Shiny](#catching-a-shiny)
@@ -56,7 +56,7 @@ The rules it follows are the ones in this README. They're written into the bot's
 
 A **shiny living dex**, section by section, in a real playthrough of Pokémon Crystal.
 
-The game is split into sections, one per gym, plus the Elite Four and, at the very end, Red. In each section the bot catches a shiny of **every Pokémon it can find there** before it moves on: from the common ones at 30% to the 1% ones that take months. Then it evolves what needs evolving, beats the gym leader, plays the story to the next gym, and starts again.
+The game is split into sections, one per gym, plus the Elite Four and, at the very end, Red. In each section the bot catches a shiny of **every Pokémon it can find there** before it moves on: from the common ones at 30% to the 1% ones that can take months. Then it evolves what needs evolving, beats the gym leader, plays the story to the next gym, and starts again.
 
 It's a *living* dex: one shiny for every form. Three shiny Zubat means one stays a Zubat, one becomes a Golbat, one a Crobat.
 
@@ -85,7 +85,9 @@ The gym's trainers are beaten during the story. The leader waits until the secti
 
 **Trade evolutions are left out** (Gengar, Golem, Machamp, Alakazam, Politoed, Steelix, ...): they need a second game to trade with.
 
-## The Sections and How Long They Take
+## The Sections and How Long They Could Take
+
+The times here are estimates: averages from a simulation. How long a section really takes depends on luck, so it can be done much sooner or take much longer.
 
 Each section only needs what the ones before it didn't give: a Pidgey line finished before Falkner isn't hunted again. Every way the game offers to meet a wild Pokémon counts, from the section that unlocks it: the **Old Rod** and **Headbutt** after Falkner, **Rock Smash** after Sudowoodo, **Surf** and the **Good Rod** after Morty, the **Super Rod** in Kanto, and the swarm callers once their numbers are in the phone. A new method also opens up the places from earlier sections.
 
@@ -115,7 +117,7 @@ Each section only needs what the ones before it didn't give: a Pidgey line finis
 
 *Days on average* is non-stop hunting for that section's wild Pokémon, from the simulation below. *Lucky / unlucky* is how fast the luckiest tenth and how slow the unluckiest tenth of the runs are. A percentage is the best chance to meet that Pokémon in one encounter anywhere in the section.
 
-**The whole challenge: about 3,803 days,** a little over ten years. That's the hunt above plus everything else the bot has to do:
+**The whole challenge: about 3,803 days on average,** a little over ten years. That's the hunt above plus everything else the bot has to do:
 
 | | Days |
 |---|---|
@@ -125,7 +127,7 @@ Each section only needs what the ones before it didn't give: a Pidgey line finis
 | Evolutions, team training, the story and the gyms | 9 |
 | **Everything** | **3,803** |
 
-(Each line is rounded, so they add up to one more.) The first section alone, with the shiny starter, its evolutions and its story, is about **920 days**. `!eta` in the YouTube chat works with the same calculation and does it again after every catch.
+(Each line is rounded, so they add up to one more.) The first section alone, with the shiny starter, its evolutions and its story, comes to about **920 days** on average. `!eta` in the YouTube chat works with the same calculation and does it again after every catch.
 
 ### The Bug-Catching Contest
 
@@ -151,7 +153,7 @@ Some Pokémon come only once per game. The bot soft-resets for these until they'
 - **In Johto:** the starter, the Togepi egg, the Odd Egg, Abra, Cubone and Wobbuffet from Goldenrod's Game Corner, Sudowoodo, Eevee, an Electrode in the Rocket hideout, Dratini and Tyrogue.
 - **In Kanto:** Porygon from Celadon's Game Corner, Snorlax and Lugia.
 
-A reset takes 22 seconds on average for the starter (measured over 4,399 of them), so one at 1 in 8,192 is about 2.1 days at normal speed. Abra and Cubone are needed twice, which makes 15 in all: about 32 days together. The Odd Egg is shiny 1 time in 7. The red Gyarados is always shiny.
+A reset takes 22 seconds on average for the starter (measured over 4,399 of them), so one at 1 in 8,192 is about 2.1 days at normal speed. Abra and Cubone are needed twice, which makes 15 in all: about 32 days together on average. The Odd Egg is shiny 1 time in 7. The red Gyarados is always shiny.
 
 **Not built yet:** Raikou, Entei, Suicune, Ho-Oh and the Friday Lapras.
 
@@ -179,7 +181,7 @@ Catching a shiny one is its own fight: they **always run away** unless trapped, 
 | Headbutt | 28-33 | estimate: rare trees 80%, good trees 50% |
 | Rock Smash | ~50 | estimate: 40% per rock, rocks come back on a map change |
 
-Every tree map is assumed to have a rare tree for the bot's Trainer ID. Yanma is in there at its normal 1%, without its swarm. Qwilfish, which the Old Rod only finds in a swarm, is in with the 19 days of fishing it takes, but not the wait for the swarm.
+Every tree map is assumed to have a rare tree for the bot's Trainer ID. Yanma is in there at its normal 1%, without its swarm. Qwilfish, which the Old Rod only finds in a swarm, is in with the 19 days of fishing it takes on average, but not the wait for the swarm.
 
 **The rest of the day is in the speeds.** Joey, Pokémon Centers, shopping, catches, walks and restarts all cost time. Over four whole days on the stream, the bot still met 5% more Pokémon than the speeds above allow, so nothing is added for them.
 

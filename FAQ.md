@@ -27,7 +27,7 @@ Every number here comes from the game's own code (the [pokecrystal disassembly](
 **Time**
 - [Why is it so slow?](#why-is-it-so-slow)
 - [Does a shiny lead slow the hunt down?](#does-a-shiny-lead-slow-the-hunt-down)
-- [How long will it take?](#how-long-will-it-take)
+- [How long could it take?](#how-long-could-it-take)
 - [How does the bot hunt in the Bug-Catching Contest?](#how-does-the-bot-hunt-in-the-bug-catching-contest)
 - [What are swarms, and why does the bot answer the phone?](#what-are-swarms-and-why-does-the-bot-answer-the-phone)
 
@@ -196,7 +196,7 @@ Out of the 65,536 possible DV combinations:
 
 ### Why is it so slow?
 
-Because it's normal speed and every shiny is earned: about 150 encounters an hour, 1 in 8,192 each. A 30% Pokémon takes about a week of non-stop hunting, a 1% one over seven months. That's the point of the challenge.
+Because it's normal speed and every shiny is earned: about 150 encounters an hour, 1 in 8,192 each. On average a 30% Pokémon takes about a week of non-stop hunting, a 1% one over seven months. That's the point of the challenge.
 
 ### Does a shiny lead slow the hunt down?
 
@@ -213,16 +213,16 @@ So a shiny lead costs about **9 encounters an hour**, 6%. The catcher leads abou
 
 The stream keeps the shiny lead anyway: the team is meant to be all shiny, and the regular catcher and trapper only stand in until shiny ones turn up (see [the catcher](#why-does-the-bot-catch-with-a-butterfree)).
 
-### How long will it take?
+### How long could it take?
 
-From a fresh start, on average:
+That depends on luck. These are the averages from a fresh start:
 
 - **The first section** (everything before Falkner): about **920 days**.
 - **The whole challenge:** about **3,803 days**, a little over ten years.
 
 That covers everything the bot does: the hunt for wild Pokémon, the soft resets, the Bug-Catching Contest, training, evolving and the story. It comes from simulating the bot's own plan with the game's real encounter tables, and from times measured on the stream and in test runs.
 
-`!eta` in the YouTube chat gives the current estimate. It changes with every shiny. It assumes average luck and that no shiny gets away, and it can't include what isn't built yet (the stone evolutions, Raikou, Entei, Suicune, Ho-Oh, Lapras). Each section's numbers, and every assumption, are in [the README](README.md#the-sections-and-how-long-they-take).
+`!eta` in the YouTube chat gives the current estimate. It changes with every shiny. It assumes average luck and that no shiny gets away, and it can't include what isn't built yet (the stone evolutions, Raikou, Entei, Suicune, Ho-Oh, Lapras). Each section's numbers, and every assumption, are in [the README](README.md#the-sections-and-how-long-they-could-take).
 
 ### How does the bot hunt in the Bug-Catching Contest?
 
@@ -268,7 +268,7 @@ At normal speed that's about 8,192 resets of about 22 seconds each, around **2.1
 
 The stream bot does this for the starter, gifts, Game Corner prizes and the ones that stand on the map, up to Snorlax and Lugia. Raikou, Entei, Suicune, Ho-Oh and the Friday Lapras aren't built yet.
 
-**Raikou and Entei are the exception.** Their DVs are rolled the first time you meet them and then kept, and after every reset they're somewhere new: Continue drops each on a random route, and they move every time you change maps. Each attempt means finding them again, about 5 minutes per beast, so the pair takes **about 2 months** rather than 4 days. (Suicune doesn't roam in Crystal: it waits at Tin Tower like any one-time Pokémon.) See [One-time Pokémon](README.md#one-time-pokémon).
+**Raikou and Entei are the exception.** Their DVs are rolled the first time you meet them and then kept, and after every reset they're somewhere new: Continue drops each on a random route, and they move every time you change maps. Each attempt means finding them again, about 5 minutes per beast, so the pair takes **about 2 months** on average rather than 4 days. (Suicune doesn't roam in Crystal: it waits at Tin Tower like any one-time Pokémon.) See [One-time Pokémon](README.md#one-time-pokémon).
 
 **Frame search** is a faster way, and **the stream doesn't use it**: it needs savestates and a sped-up game. It's part of the [autocrystal user bot](https://github.com/w0pgsc/autocrystal-Shiny-Hunting-Toolkit). Here's how it works. The game's random numbers change every frame, so pressing A on frame 1,000 or frame 1,001 rolls different DVs. Resetting with random delays keeps landing on the same few hundred results. Frame search instead tries every frame once, in order: save, press A, read the DVs as soon as they're rolled, load, next frame. It skips frames it can tell will roll the same DVs as the frame before. Nothing in the game is changed: every result is one the game would really give on that frame, the same idea speedrunners use for RNG manipulation. While it searches, the emulator runs as fast as it can, muted, and it finds about 4.4 new DV combinations a second, so a shiny takes about **30 minutes** instead of days.
 
