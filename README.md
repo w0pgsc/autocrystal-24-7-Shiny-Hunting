@@ -1,10 +1,7 @@
-<p align="center">
-  <img src="images/banner.png" alt="autocrystal - 24/7 Shiny Hunting - Pokémon Crystal, live" width="480">
-</p>
 
 <p align="center">
   <b>The open-source bot behind the 24/7 Shiny Hunting stream, playing Pokémon Crystal</b><br>
-  Nobody is playing: the bot makes every decision itself, from the story to the team to where it hunts.<br>
+  The bot makes every decision itself, from the story to the team to where it hunts.<br>
   Built on <a href="https://github.com/w0pgsc/autocrystal-Shiny-Hunting-Toolkit">autocrystal</a>, the shiny hunting user bot you can run yourself.
 </p>
 
